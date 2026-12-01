@@ -1,0 +1,166 @@
+// Consultas de solo lectura al SQL Server de la empresa (solo en la versión de escritorio, que corre dentro de la red).
+// Se ejecutan con el .NET Framework que trae Windows (PowerShell 5.1 + System.Data.SqlClient): no hay que instalar nada.
+// Las consultas están fijas aquí; la pantalla solo elige cuál y manda parámetros (que viajan como parámetros SQL o se
+// validan). El servidor, la base y los nombres de tablas se guardan en este equipo (sql.json en %APPDATA%), no en el código:
+// el repositorio es público.
+const { app, ipcMain, safeStorage } = require("electron");
+const { execFile } = require("child_process");
+const fs = require("fs");
+const path = require("path");
+
+const archivoCfg = () => path.join(app.getPath("userData"), "sql.json");
+// Valores iniciales para un equipo nuevo: los del archivo local sql-predeterminado.json del paquete (no se sube al
+// repositorio), si existe.
+function predeterminados() {
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, "sql-predeterminado.json"), "utf8")); } catch { return {}; }
+}
+function leerCfg() {
+  let c = {};
+  try { c = JSON.parse(fs.readFileSync(archivoCfg(), "utf8")); } catch {}
+  return Object.assign({ servidor: "", base: "", auth: "windows", usuario: "", bom: "", inventario: "", linked: "", tablaWo: "" }, predeterminados(), c);
+}
+function cfgPublica() {
+  const c = leerCfg(); const out = Object.assign({}, c, { tienePassword: !!c.password }); delete out.password; return out;
+}
+
+// Validaciones: los nombres de objetos no pueden ir como parámetros SQL, así que solo se aceptan caracteres de nombres.
+const reServidor = /^[A-Za-z0-9_.\\,-]{1,128}$/;
+const reObjeto = /^[A-Za-z0-9_$.\[\]\\ -]{1,200}$/;
+const reWo = /^[A-Za-z0-9-]{3,20}$/;
+function validarCfg(c) {
+  if (!reServidor.test(c.servidor || "")) return "Servidor inválido.";
+  if (c.base && !reServidor.test(c.base)) return "Base inválida.";
+  for (const k of ["bom", "inventario", "linked", "tablaWo"]) {
+    const v = c[k] || ""; if (v && (!reObjeto.test(v) || v.includes("--"))) return `Nombre inválido en ${k}.`;
+  }
+  if (c.auth === "sql" && !c.usuario) return "Captura el usuario de SQL.";
+  return "";
+}
+
+// Script de PowerShell: abre la conexión, ejecuta la consulta y regresa JSON con columnas y hasta N filas.
+// Todo lo variable llega por variables de entorno (no se arma texto con datos del usuario dentro del script).
+const SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$res = @{ ok = $false }
+try {
+  $b = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
+  $b['Data Source'] = $env:SL_SRV
+  if ($env:SL_DB) { $b['Initial Catalog'] = $env:SL_DB }
+  if ($env:SL_USR) { $b['User ID'] = $env:SL_USR; $b['Password'] = $env:SL_PWD } else { $b['Integrated Security'] = $true }
+  $b['Application Name'] = 'Surtido de Linea'
+  $b['Connect Timeout'] = 15
+  $b['ApplicationIntent'] = 'ReadOnly'
+  $cn = New-Object System.Data.SqlClient.SqlConnection($b.ConnectionString)
+  $reloj = [System.Diagnostics.Stopwatch]::StartNew()
+  $cn.Open()
+  $quien = $cn.CreateCommand(); $quien.CommandText = 'SELECT SYSTEM_USER'
+  $usuario = [string]$quien.ExecuteScalar()
+  $cmd = $cn.CreateCommand()
+  $cmd.CommandText = $env:SL_SQL
+  $cmd.CommandTimeout = [int]$env:SL_TIMEOUT
+  if ($env:SL_PARAMS) {
+    $p = ConvertFrom-Json $env:SL_PARAMS
+    foreach ($prop in $p.PSObject.Properties) { [void]$cmd.Parameters.AddWithValue('@' + $prop.Name, [string]$prop.Value) }
+  }
+  $rd = $cmd.ExecuteReader()
+  $cols = New-Object System.Collections.ArrayList
+  for ($i = 0; $i -lt $rd.FieldCount; $i++) { [void]$cols.Add($rd.GetName($i)) }
+  $max = [int]$env:SL_MAX
+  $filas = New-Object System.Collections.ArrayList
+  while (($filas.Count -lt $max) -and $rd.Read()) {
+    $f = New-Object System.Collections.ArrayList
+    for ($i = 0; $i -lt $rd.FieldCount; $i++) {
+      $v = $rd.GetValue($i)
+      if ($v -is [System.DBNull]) { $v = $null }
+      elseif ($v -is [datetime]) { $v = $v.ToString('yyyy-MM-ddTHH:mm:ss') }
+      elseif ($v -is [string]) { $v = $v.Trim() }
+      elseif ($v -is [byte[]]) { $v = '(binario)' }
+      elseif ($v -is [decimal] -or $v -is [double] -or $v -is [single]) { $v = [double]$v }
+      [void]$f.Add($v)
+    }
+    [void]$filas.Add($f)
+  }
+  $hayMas = $false
+  if ($filas.Count -ge $max) { $hayMas = $rd.Read() }
+  $cmd.Cancel(); $rd.Close(); $cn.Close()
+  $res = @{ ok = $true; usuario = $usuario; columnas = $cols; filas = $filas; hayMas = $hayMas; ms = $reloj.ElapsedMilliseconds }
+} catch {
+  $e = $_.Exception
+  while ($e.InnerException) { $e = $e.InnerException }
+  $res = @{ ok = $false; error = $e.Message; tipo = $e.GetType().FullName }
+}
+ConvertTo-Json -InputObject $res -Depth 6 -Compress
+`;
+const SCRIPT_B64 = Buffer.from(SCRIPT, "utf16le").toString("base64");
+
+function ejecutar(c, sql, params, max, timeout) {
+  return new Promise((resolve) => {
+    if (process.platform !== "win32") return resolve({ ok: false, error: "Las consultas a SQL Server solo funcionan en Windows." });
+    const env = Object.assign({}, process.env, {
+      SL_SRV: c.servidor, SL_DB: c.base || "", SL_SQL: sql, SL_PARAMS: JSON.stringify(params || {}),
+      SL_MAX: String(max), SL_TIMEOUT: String(timeout),
+      SL_USR: c.auth === "sql" ? c.usuario : "", SL_PWD: c.auth === "sql" ? descifrar(c.password) : "",
+    });
+    const t = Date.now();
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", SCRIPT_B64],
+      { env, windowsHide: true, timeout: (timeout + 30) * 1000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+        const txt = String(stdout || "").trim();
+        try { const r = JSON.parse(txt.slice(txt.indexOf("{"))); r.msTotal = Date.now() - t; return resolve(r); }
+        catch { resolve({ ok: false, error: err ? (err.killed ? "La consulta tardó demasiado y se canceló." : err.message) : "Respuesta no válida de PowerShell.", detalle: (String(stderr || "") + "\n" + txt).trim().slice(0, 4000) }); }
+      });
+  });
+}
+const cifrar = (txt) => (txt && safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(txt).toString("base64") : "");
+const descifrar = (b64) => { try { return b64 ? safeStorage.decryptString(Buffer.from(b64, "base64")) : ""; } catch { return ""; } };
+
+// Consultas de prueba (pocas filas, para ver columnas y permisos).
+function consultaPrueba(cual, c, p) {
+  const n = Math.min(Math.max(parseInt(p.max, 10) || 5, 1), 200);
+  if (cual === "conexion") return { sql: "SELECT @@SERVERNAME AS servidor, DB_NAME() AS base, SYSTEM_USER AS usuario, CAST(SERVERPROPERTY('ProductVersion') AS varchar(30)) AS version", params: {}, n: 1 };
+  if (cual === "bom") {
+    if (!c.bom) return { error: "Captura la tabla del BOM." };
+    return { sql: `SELECT TOP ${n} * FROM ${c.bom} WITH (NOLOCK) WHERE TLA = @tla`, params: { tla: String(p.tla || "").trim() }, n };
+  }
+  if (cual === "inventario") {
+    if (!c.inventario) return { error: "Captura el procedimiento de inventario." };
+    return { sql: `EXEC ${c.inventario}`, params: {}, n };
+  }
+  if (cual === "wo") {
+    if (!c.linked || !c.tablaWo) return { error: "Captura el servidor vinculado y la tabla de WO." };
+    const wo = String(p.wo || "").trim().toUpperCase();
+    if (wo && !reWo.test(wo)) return { error: "WO inválida." };
+    // OPENQUERY no acepta parámetros: la WO se valida (solo letras, números y guion) y va como texto.
+    const interna = `SELECT * FROM ${c.tablaWo}` + (wo ? ` WHERE T$PDNO = ''${wo}''` : "");
+    return { sql: `SELECT TOP ${n} * FROM OPENQUERY(${c.linked}, '${interna}')`, params: {}, n };
+  }
+  return { error: "Consulta desconocida." };
+}
+
+function registrar(log) {
+  ipcMain.handle("sql:config", () => cfgPublica());
+  ipcMain.handle("sql:guardar", (e, nueva) => {
+    const c = leerCfg();
+    const sig = Object.assign({}, c, {
+      servidor: String(nueva.servidor || "").trim(), base: String(nueva.base || "").trim(),
+      auth: nueva.auth === "sql" ? "sql" : "windows", usuario: String(nueva.usuario || "").trim(),
+      bom: String(nueva.bom || "").trim(), inventario: String(nueva.inventario || "").trim(),
+      linked: String(nueva.linked || "").trim(), tablaWo: String(nueva.tablaWo || "").trim(),
+    });
+    if (nueva.password) sig.password = cifrar(String(nueva.password));
+    if (sig.auth === "windows") { delete sig.password; }
+    const err = validarCfg(sig); if (err) return { ok: false, error: err };
+    fs.mkdirSync(path.dirname(archivoCfg()), { recursive: true });
+    fs.writeFileSync(archivoCfg(), JSON.stringify(sig, null, 2));
+    return { ok: true, config: cfgPublica() };
+  });
+  ipcMain.handle("sql:probar", async (e, cual, p) => {
+    const c = leerCfg(); const err = validarCfg(c); if (err) return { ok: false, error: err };
+    const q = consultaPrueba(cual, c, p || {}); if (q.error) return { ok: false, error: q.error };
+    log("SQL", cual, "en", c.servidor);
+    const r = await ejecutar(c, q.sql, q.params, q.n, cual === "inventario" || cual === "wo" ? 180 : 60);
+    log("SQL", cual, r.ok ? `ok (${(r.filas || []).length} filas, ${r.ms} ms)` : "error: " + r.error);
+    r.consulta = q.sql; return r;
+  });
+}
+module.exports = { registrar };
