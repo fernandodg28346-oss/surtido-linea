@@ -25,7 +25,7 @@ function conexionesDe(final){
 // Dónde se produce un ensamble: lo capturado en su BOM o, si no, la línea donde está planeado.
 function produceDe(ens){
   const b=bomDe(ens); if(b?.produce?.linea) return b.produce;
-  const p=Object.values(S.plan).find(x=>x.ensamble===ens); return p?{linea:p.linea,estacion:""}:null;
+  const p=Object.values(S.plan).find(x=>x.ensamble===ens)||Object.values(S.fijos||{}).find(x=>x.ensamble===ens); return p?{linea:p.linea,estacion:""}:null;
 }
 // Zona del mapa para una línea y estación (sin distinguir mayúsculas), de la más precisa a la más general: la estación
 // exacta de la línea; una línea que se llama como la estación (BOM con estaciones nombradas como la línea, p. ej.

@@ -27,7 +27,7 @@ function buildReport(R,dias){
   const now=Date.now(), {surtidos,eventos}=R.data;
   const okFiltro=x=>(!R.turno||x.turno===R.turno)&&(!R.linea||x.linea===R.linea);
   const recs=Object.values(surtidos).filter(okFiltro).sort((a,b)=>a.ts-b.ts);
-  const woOf=r=>r.wo||S.plan[r.planId]?.wo||"";
+  const woOf=r=>r.wo||planPorId(r.planId)?.wo||"";
   const estadoPill=v=>v==="A tiempo"?'<span class="pill p-ok">A tiempo</span>':v==="Tarde"?'<span class="pill p-warn">Tarde</span>':v==="No surtido"?'<span class="pill p-bad">No surtido</span>':esc(v);
   if(R.tipo==="cumplimiento"){
     const porDia={}; Object.values(surtidos).forEach(r=>{(porDia[r.fecha]=porDia[r.fecha]||{})[r._id]=r;});
@@ -59,7 +59,7 @@ function buildReport(R,dias){
     };
   }
   if(R.tipo==="eventos"){
-    const evs=Object.values(eventos).filter(e=>(!R.linea||e.linea===R.linea)&&(!R.turno||e.tipo==="paro"||S.plan[e.planId]?.turno===R.turno)).sort((a,b)=>(a.ts||a.inicio)-(b.ts||b.inicio));
+    const evs=Object.values(eventos).filter(e=>(!R.linea||e.linea===R.linea)&&(!R.turno||e.tipo==="paro"||planPorId(e.planId)?.turno===R.turno)).sort((a,b)=>(a.ts||a.inicio)-(b.ts||b.inicio));
     return {
       cols:[{h:"Fecha",mono:true},{h:"Hora",mono:true},{h:"Tipo"},{h:"Línea"},{h:"Detalle"},{h:"Duración (min)",num:true},{h:"Motivo"},{h:"Registró"}],
       rows:evs.map(e=>e.tipo==="paro"
@@ -67,9 +67,11 @@ function buildReport(R,dias){
         :[e.fecha,fmtHora(e.ts),"Reconteo",e.linea,`${e.estacion} · ${e.np}: ${e.cantidad} pzs (esperado ${e.esperado})`,"",e.motivo||"",e.porNombre||""])
     };
   }
-  const plans=Object.values(S.plan).filter(p=>p.fecha>=R.desde&&p.fecha<=R.hasta&&okFiltro(p)).sort((a,b)=>(a.fecha+a.turno+a.linea).localeCompare(b.fecha+b.turno+b.linea,undefined,{numeric:true}));
+  // Incluye los turnos generados de los ensambles fijos en el periodo (hasta 366 días).
+  const generados=[]; for(let f=R.desde,n=0;f<=R.hasta&&n<366;f=sumarDias(f,1),n++) generados.push(...fijosEn(f));
+  const plans=[...Object.values(S.plan),...generados].filter(p=>p.fecha>=R.desde&&p.fecha<=R.hasta&&okFiltro(p)).sort((a,b)=>(a.fecha+a.turno+a.linea).localeCompare(b.fecha+b.turno+b.linea,undefined,{numeric:true}));
   return {
     cols:[{h:"Fecha",mono:true},{h:"Turno"},{h:"Línea"},{h:"Ensamble",mono:true},{h:"WO",mono:true},{h:"Cantidad",num:true},{h:"UPH",num:true},{h:"Estado"},{h:"Rolado desde"}],
-    rows:plans.map(p=>[p.fecha,p.turno,p.linea,p.ensamble,p.wo||"",Number(p.cantidad)||0,planUph(p)||"",p.pendiente?PEND_LABEL[p.pendiente.tipo]+" pendiente":"Vigente",p.original?p.original.fecha+" "+p.original.turno:""])
+    rows:plans.map(p=>[p.fecha,p.turno,p.linea,p.ensamble,p.wo||"",Number(p.cantidad)||0,planUph(p)||"",p.pendiente?PEND_LABEL[p.pendiente.tipo]+" pendiente":p.omitido?"No corre (ensamble fijo)":p.fijo?"Vigente (ensamble fijo)":"Vigente",p.original?p.original.fecha+" "+p.original.turno:""])
   };
 }

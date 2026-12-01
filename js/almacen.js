@@ -40,6 +40,8 @@ const Store={
   },
   async set(col,id,data){
     const body=JSON.parse(JSON.stringify(data)); delete body._id;
+    // Un turno generado de un ensamble fijo se guarda como plan normal (conserva "fijo" para saber de cuál viene).
+    delete body.virtual; delete body.horasLibres;
     const {error}=await this.sb.from("sl_"+col).upsert({id,data:body,actualizado:new Date().toISOString()});
     if(error) throw error;
   },

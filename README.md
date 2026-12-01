@@ -176,6 +176,18 @@ El plan se postea con anticipación al **inicio del turno** del plan: 24 horas p
 
 Esta regla la aplica la app según el gafete con el que se entra, igual que los demás roles.
 
+## Ensambles fijos
+
+Un ensamble fijo corre siempre en su línea, sin capturarlo en el plan cada día. Se da de alta en **Plan de producción → Ensambles fijos** con su línea, WO (una para todo el periodo), UPH (o el del BOM), turnos, días y vigencia (*Desde* y, opcional, *Hasta*).
+
+- **Cantidad de cada turno:** UPH × horas libres del turno. Si ese turno la línea tiene otros planes, se descuenta su tiempo (cantidad ÷ UPH); si no queda tiempo, ese turno no se planea. El turno arranca solo al inicio del turno.
+- **En la tabla del plan** aparecen sus turnos de hoy a pasado mañana (y de la fecha elegida) con la marca *Fijo*. **Editar** cambia solo ese turno (p. ej. la cantidad) y **No corre** lo quita (p. ej. un día feriado); **Restaurar** lo vuelve a generar. Dentro del plazo de anticipación esos cambios piden aprobación de Gerencia, como cualquier plan. Los turnos de un fijo no se rolan.
+- **Surtido, Líneas, Layout, flujo, Métricas y Reportes** cuentan sus turnos igual que un plan normal.
+- **Permisos:** quien modifica el plan puede agregar un ensamble fijo cuyo primer turno inicie fuera del plazo de anticipación y cambiar su WO; Gerencia y el administrador lo pueden agregar en cualquier fecha, editar y **Dar de baja** (último día que corre: hoy o después si ya empezó; los turnos ya corridos conservan sus surtidos).
+- **Validación:** una línea no puede tener dos ensambles fijos en el mismo turno y día del mismo periodo.
+
+Se guarda en `sl_fijos` (la definición). Los turnos generados no se guardan; un turno se guarda en `sl_plan` (con el campo `fijo`) solo cuando alguien lo inicia, lo edita o lo marca como *No corre* (`omitido`).
+
 ## Ajustes al programa de surtido
 
 En la pestaña **Surtido**, el panel **Control de línea** y cada NP tienen estas opciones (admin, planeador, materialista y líder de línea):
@@ -200,6 +212,7 @@ Este proyecto de Supabase también lo usa **Control de Personal** (repositorio `
 - **Cuentas desde Surtido de Línea:** la función `sl-aprobar-acceso` crea la cuenta o, si el correo ya tiene una, la liga al gafete sin cambiar su contraseña.
 - **Restablecer contraseña desde Surtido de Línea:** `sl-restablecer-contrasena` solo cambia cuentas ligadas a un gafete de Surtido, pero como la cuenta es compartida, la contraseña temporal también aplica en Control de Personal. Las dos apps piden crear una contraseña propia al entrar (`debe_cambiar`).
 - **Avisos:** cada app tiene su tabla (`sl_avisos` y `avisos`); ninguna escribe en la de la otra.
+- **Ensambles fijos:** tabla propia `sl_fijos` (migración `20261201120000_sl_fijos.sql`), con las mismas reglas que `sl_plan`.
 
 ## Configuración
 
@@ -219,6 +232,7 @@ js/
   estado.js           Estado de la app, parámetros, roles y permisos
   calculo.js          Cálculo del programa de surtido (paros, reconteos, arranque)
   flujo.js            Flujo entre procesos: subensambles, dónde se producen y se consumen
+  fijos.js            Ensambles fijos: turnos generados (UPH × horas libres) y búsqueda de planes por id
   sesion.js           Navegación, menú y usuario en sesión
   acceso.js           Inicio de sesión, solicitar acceso, primer ingreso y cambio de contraseña
   avisos.js           Avisos (campana): lista, leídos y aviso al llegar uno nuevo

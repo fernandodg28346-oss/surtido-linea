@@ -22,6 +22,7 @@ function hoursAhead(p){ return (shiftStart(p.fecha,p.turno).getTime()-Date.now()
 function planOrigen(p){ return p.original||{fecha:p.fecha,turno:p.turno}; }
 function postedOnTime(p){ const o=planOrigen(p); return !!p.creado && (shiftStart(o.fecha,o.turno).getTime()-p.creado)/3600000>=cfg().anticipacion; }
 function rollBlock(p){
+  if(p.fijo) return "Es un turno de un ensamble fijo: edítalo o márcalo como «No corre».";
   if(p.pendiente) return "Tiene una solicitud pendiente de aprobación.";
   if(!postedOnTime(p)) return `No se posteó con ${fmtHoras(cfg().anticipacion)} de anticipación; para moverlo usa Editar (requiere aprobación).`;
   if(p.inicioReal) return "El ensamble ya se inició.";
@@ -37,7 +38,12 @@ function nextShift(fecha,turno){
 function needsApproval(...plans){ return !can.approve() && plans.some(p=>hoursAhead(p)<cfg().anticipacion); }
 const fmtHoras=h=>fmtN(h,1)+" h";
 const fmtFechaHora=d=>d.toLocaleString("es-MX",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-function activePlans(){ return Object.values(S.plan).filter(p=>p.pendiente?.tipo!=="alta"); }
+// Planes vigentes (sin altas pendientes ni turnos omitidos), más los generados de los ensambles fijos: de una fecha, o
+// alrededor de hoy y de la fecha elegida si no se indica.
+function activePlans(fecha){
+  const reales=Object.values(S.plan).filter(p=>p.pendiente?.tipo!=="alta"&&!p.omitido&&(!fecha||p.fecha===fecha));
+  return [...reales,...(fecha?[fecha]:ventanaFijos()).flatMap(fijosEn)];
+}
 function histEntry(accion,extra){ return Object.assign({accion,ts:Date.now(),por:S.me.gafete,porNombre:S.me.nombre},extra||{}); }
 function solicitud(tipo,extra){ return Object.assign({tipo,ts:Date.now(),por:S.me.gafete,porNombre:S.me.nombre},extra||{}); }
 function withoutPend(p,accion){ const n=Object.assign({},p,{historial:[...(p.historial||[]),histEntry(accion,{solicito:p.pendiente?.porNombre||""})]}); delete n.pendiente; return n; }
@@ -51,12 +57,15 @@ async function resolvePlan(p,ok){
   const q=p.pendiente; if(!q) return;
   const accion=(ok?"aprobó ":"rechazó ")+q.tipo;
   if(q.tipo==="alta") return ok?Store.set("plan",p._id,withoutPend(p,accion)):Store.del("plan",p._id);
-  if(q.tipo==="baja") return ok?Store.del("plan",p._id):Store.set("plan",p._id,withoutPend(p,accion));
+  // La baja de un turno de un ensamble fijo lo marca como «no corre» (si se borrara, se volvería a generar).
+  if(q.tipo==="baja") return ok?(p.fijo?Store.set("plan",p._id,Object.assign(withoutPend(p,accion),{omitido:true})):Store.del("plan",p._id)):Store.set("plan",p._id,withoutPend(p,accion));
   return Store.set("plan",p._id,Object.assign(withoutPend(p,accion),ok?q.cambios:{}));
 }
 function viewPlan(app){
   const ed=can.editPlan(), ap=can.approve(), c=cfg();
-  const rows=Object.values(S.plan).sort((a,b)=>(b.fecha+a.turno+a.linea).localeCompare(a.fecha+b.turno+b.linea));
+  // Los turnos generados de los ensambles fijos se listan de hoy a pasado mañana (y en la fecha elegida).
+  const fechasFijos=[...new Set([today(),sumarDias(today(),1),sumarDias(today(),2),S.sel.fecha])];
+  const rows=[...Object.values(S.plan),...fechasFijos.flatMap(fijosEn)].sort((a,b)=>(b.fecha+a.turno+a.linea).localeCompare(a.fecha+b.turno+b.linea));
   const pend=rows.filter(p=>p.pendiente).sort((a,b)=>a.pendiente.ts-b.pendiente.ts);
   const ens=Object.values(S.bom).map(b=>b.ensamble).sort();
   const libreTxt=fmtFechaHora(new Date(Date.now()+c.anticipacion*3600000));
@@ -72,6 +81,7 @@ function viewPlan(app){
       <td>${esc(p.pendiente.porNombre||"")}<div class="small muted">${new Date(p.pendiente.ts).toLocaleString("es-MX",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></td>
       <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${ap?`<button class="btn ok" data-aprobar="${p._id}">Aprobar</button><button class="btn" data-rechazar="${p._id}">Rechazar</button>`
         :`<button class="btn ghost" data-cancelar="${p._id}">Cancelar solicitud</button>`}</div></td></tr>`).join("")}</tbody></table></div></div>`:""}
+  ${fijosPanel()}
   ${ed?`<div class="panel" style="margin-bottom:16px"><div class="pb">
     <form id="f-plan" class="row">
       <div class="fld"><label for="p-fecha">Fecha</label><input type="date" id="p-fecha" value="${S.sel.fecha}" required></div>
@@ -85,12 +95,12 @@ function viewPlan(app){
     </form></div></div>`:""}
   <div class="panel"><div class="tbl-wrap"><table>
     <thead><tr><th>Fecha</th><th>Turno</th><th>Línea</th><th>Ensamble</th><th>WO</th><th class="num">Cantidad</th><th class="num">UPH</th><th class="num">Horas</th><th>BOM</th><th>Arranque</th>${ed?"<th></th>":""}</tr></thead>
-    <tbody>${rows.length?rows.map(p=>{const u=planUph(p),hasB=!!S.bom[safeId(p.ensamble)];return`<tr${p.pendiente?.tipo==="alta"?' style="opacity:.6"':""}>
-      <td class="mono" style="white-space:nowrap">${esc(p.fecha)}</td><td>${esc(p.turno)}</td><td><b>${esc(p.linea)}</b></td><td class="mono">${esc(p.ensamble)}${p.pendiente?`<div><span class="pill p-warn" title="Pendiente de aprobación de Gerencia">${PEND_LABEL[p.pendiente.tipo]} pendiente</span></div>`:""}${p.original?`<div class="small muted" style="font-family:var(--f-body);white-space:nowrap">Rolado desde ${esc(p.original.fecha)} ${esc(p.original.turno)}</div>`:""}${p.pendiente?.tipo==="alta"?"":flujoPlanTag(p)}</td>
+    <tbody>${rows.length?rows.map(p=>{const u=planUph(p),hasB=!!S.bom[safeId(p.ensamble)];return`<tr${p.pendiente?.tipo==="alta"||p.omitido?' style="opacity:.6"':""}>
+      <td class="mono" style="white-space:nowrap">${esc(p.fecha)}</td><td>${esc(p.turno)}</td><td><b>${esc(p.linea)}</b></td><td class="mono">${esc(p.ensamble)}${p.pendiente?`<div><span class="pill p-warn" title="Pendiente de aprobación de Gerencia">${PEND_LABEL[p.pendiente.tipo]} pendiente</span></div>`:""}${p.original?`<div class="small muted" style="font-family:var(--f-body);white-space:nowrap">Rolado desde ${esc(p.original.fecha)} ${esc(p.original.turno)}</div>`:""}${p.fijo?`<div><span class="pill p-acc" title="${p.virtual?"Generado del ensamble fijo: UPH × horas libres del turno":"Turno de un ensamble fijo, guardado al iniciarlo o editarlo"}">Fijo</span>${p.omitido?' <span class="pill p-warn">No corre</span>':""}</div>`:""}${p.pendiente?.tipo==="alta"||p.omitido?"":flujoPlanTag(p)}</td>
       <td class="mono">${p.wo?esc(p.wo):'<span class="pill p-bad">Falta</span>'}</td><td class="num">${fmtN(p.cantidad)}</td><td class="num">${u?fmtN(u):'<span class="pill p-bad">Falta</span>'}</td><td class="num">${u?fmtN(p.cantidad/u,1):"—"}</td>
       <td>${hasB?'<span class="pill p-ok">Cargado</span>':'<span class="pill p-bad">Falta BOM</span>'}</td>
       <td>${startLabel(p)}</td>
-      ${ed?`<td><div class="row" style="flex-wrap:nowrap">${p.pendiente?'<span class="small muted">En aprobación</span>':`${(rb=>`<button class="btn ghost" data-roll-plan="${p._id}" ${rb?`disabled title="${esc(rb)}"`:'title="Recorrer a otro turno sin aprobación"'}>Rolar</button>`)(rollBlock(p))}<button class="btn ghost" data-edit-plan="${p._id}">Editar</button><button class="btn danger" data-del-plan="${p._id}">Quitar</button>`}</div></td>`:""}</tr>`}).join(""):`<tr><td colspan="11" class="empty">No hay plan cargado. ${ed?"Agrega una fila arriba o carga el Excel del plan.":""}</td></tr>`}</tbody>
+      ${ed?`<td><div class="row" style="flex-wrap:nowrap">${p.pendiente?'<span class="small muted">En aprobación</span>':p.omitido?`<button class="btn ghost" data-restaurar="${p._id}" ${needsApproval(p)?`disabled title="Inicia en menos de ${fmtHoras(cfg().anticipacion)}: pide a Gerencia que lo restaure"`:'title="Vuelve a correr este turno"'}>Restaurar</button>`:p.fijo?`<button class="btn ghost" data-edit-plan="${p._id}" title="Cambia solo este turno">Editar</button><button class="btn danger" data-del-plan="${p._id}" title="Este turno no corre; el ensamble fijo sigue en los demás">No corre</button>`:`${(rb=>`<button class="btn ghost" data-roll-plan="${p._id}" ${rb?`disabled title="${esc(rb)}"`:'title="Recorrer a otro turno sin aprobación"'}>Rolar</button>`)(rollBlock(p))}<button class="btn ghost" data-edit-plan="${p._id}">Editar</button><button class="btn danger" data-del-plan="${p._id}">Quitar</button>`}</div></td>`:""}</tr>`}).join(""):`<tr><td colspan="11" class="empty">No hay plan cargado. ${ed?"Agrega una fila arriba o carga el Excel del plan.":""}</td></tr>`}</tbody>
   </table></div></div>`;
   app.querySelectorAll("[data-aprobar],[data-rechazar]").forEach(b=>b.onclick=()=>{
     const ok=!!b.dataset.aprobar, p=S.plan[b.dataset.aprobar||b.dataset.rechazar]; if(!p?.pendiente) return;
@@ -115,12 +125,21 @@ function viewPlan(app){
     if(await safeWrite(()=>Store.set("plan",newId(),p))) toast(req?`Enviado a aprobación de Gerencia: ${p.ensamble} en ${p.linea} (menos de ${fmtHoras(c.anticipacion)} antes del inicio del turno).`:"Agregado: "+p.ensamble+" en "+p.linea);
   };
   app.querySelectorAll("[data-del-plan]").forEach(b=>b.onclick=()=>{
-    const p=S.plan[b.dataset.delPlan];
+    const p=planPorId(b.dataset.delPlan); if(!p) return;
+    if(p.fijo){ const que=`${p.ensamble} del ${p.fecha} (${p.turno}) en ${p.linea}`;
+      if(needsApproval(p)) return confirmBox(`${que} inicia en menos de ${fmtHoras(cfg().anticipacion)}. ¿Solicitar a Gerencia que este turno no corra?`,"Solicitar",
+        async()=>{ if(await safeWrite(()=>Store.set("plan",p._id,Object.assign({},p,{pendiente:solicitud("baja")})))) toast("Enviado a aprobación de Gerencia."); });
+      return confirmBox(`¿${que} no corre? El ensamble fijo sigue en sus demás turnos.`,"No corre",
+        ()=>safeWrite(()=>Store.set("plan",p._id,Object.assign({},p,{omitido:true,historial:[...(p.historial||[]),histEntry("no corre")]})))); }
     if(needsApproval(p)) confirmBox(`${p.ensamble} del ${p.fecha} (${p.turno}) inicia en menos de ${fmtHoras(cfg().anticipacion)}. ¿Solicitar a Gerencia quitarlo del plan?`,"Solicitar baja",
       async()=>{ if(await safeWrite(()=>Store.set("plan",p._id,Object.assign({},p,{pendiente:solicitud("baja")})))) toast("Baja enviada a aprobación de Gerencia."); });
     else confirmBox("¿Quitar esta fila del plan?","Quitar",()=>safeWrite(()=>Store.del("plan",p._id)));
   });
-  app.querySelectorAll("[data-edit-plan]").forEach(b=>b.onclick=()=>openPlanEdit(S.plan[b.dataset.editPlan]));
+  app.querySelectorAll("[data-edit-plan]").forEach(b=>b.onclick=()=>{ const p=planPorId(b.dataset.editPlan); if(p) openPlanEdit(p); });
+  // Restaurar un turno omitido de un ensamble fijo: se borra lo guardado y se vuelve a generar.
+  app.querySelectorAll("[data-restaurar]").forEach(b=>b.onclick=()=>{ const p=S.plan[b.dataset.restaurar]; if(!p) return;
+    confirmBox(`¿Volver a correr ${p.ensamble} el ${p.fecha} (${p.turno})? Se recalcula con las horas libres del turno.`,"Restaurar",()=>safeWrite(()=>Store.del("plan",p._id))); });
+  bindFijos(app);
   app.querySelectorAll("[data-roll-plan]").forEach(b=>b.onclick=()=>openPlanRoll(S.plan[b.dataset.rollPlan]));
   document.getElementById("tpl-plan").onclick=()=>downloadXlsx("plantilla_plan.xlsx",[["Fecha","Ensamble","WO","Cantidad","Turno","Linea","UPH"],[today(),"ENS-1001","CTI002647",480,"T1",lineasCat()[0]||"L1",60],[today(),"ENS-2002","CTI002648",200,"T1",lineasCat()[1]||"L2",40]]);
   document.getElementById("xl-plan").onchange=e=>readXlsx(e.target.files[0],async rows=>{
@@ -172,12 +191,12 @@ function openPlanEdit(p){
   root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="pe-t">
     <div class="ph"><h3 id="pe-t">Editar plan</h3><button class="btn ghost" id="pe-x">Cancelar</button></div>
     <form class="pb" id="f-pe">
-      <div class="note"><b class="mono">${esc(p.ensamble)}</b> · ${esc(p.fecha)}${req?`<br>Inicia en menos de ${fmtHoras(c.anticipacion)}: el cambio se envía a <b>aprobación de Gerencia</b> y el plan vigente no cambia hasta aprobarse.`:""}</div>
+      <div class="note"><b class="mono">${esc(p.ensamble)}</b> · ${esc(p.fecha)}${p.fijo?` ${esc(p.turno)} · <b>turno de un ensamble fijo</b>: el cambio aplica solo a este turno.`:""}${req?`<br>Inicia en menos de ${fmtHoras(c.anticipacion)}: el cambio se envía a <b>aprobación de Gerencia</b> y el plan vigente no cambia hasta aprobarse.`:""}</div>
       <div class="row">
         <div class="fld"><label for="pe-wo">WO</label><input id="pe-wo" class="w-s" value="${esc(p.wo||"")}" required autocomplete="off" style="text-transform:uppercase"></div>
         <div class="fld"><label for="pe-cant">Cantidad</label><input id="pe-cant" type="number" min="1" class="w-s" value="${esc(p.cantidad)}" required></div>
         <div class="fld"><label for="pe-uph">UPH</label><input id="pe-uph" type="number" min="1" class="w-xs" value="${esc(p.uph||"")}" placeholder="${S.bom[safeId(p.ensamble)]?.uph?"BOM":""}"></div>
-        <div class="fld"><label for="pe-turno">Turno</label><select id="pe-turno">${Object.keys(c.turnos).map(t=>`<option ${p.turno===t?"selected":""}>${t}</option>`).join("")}</select></div>
+        <div class="fld"><label for="pe-turno">Turno</label><select id="pe-turno" ${p.fijo?'disabled title="Un turno de un ensamble fijo no cambia de turno ni de línea"':""}>${Object.keys(c.turnos).map(t=>`<option ${p.turno===t?"selected":""}>${t}</option>`).join("")}</select></div>
         <div class="fld"><label for="pe-linea">Línea</label>${lineField("pe-linea",p.linea)}</div>
       </div>
       <div class="err" id="pe-err"></div>
@@ -185,8 +204,9 @@ function openPlanEdit(p){
     </form></div></div>`;
   const close=()=>root.innerHTML="";
   document.getElementById("pe-x").onclick=close;
+  if(p.fijo){ const l=document.getElementById("pe-linea"); l.disabled=true; }
   document.getElementById("f-pe").onsubmit=async e=>{e.preventDefault();
-    const nv={wo:normWO(ffv("pe-wo")),cantidad:Number(ffv("pe-cant")),uph:Number(ffv("pe-uph"))||null,turno:ffv("pe-turno"),linea:ffv("pe-linea")};
+    const nv={wo:normWO(ffv("pe-wo")),cantidad:Number(ffv("pe-cant")),uph:Number(ffv("pe-uph"))||null,turno:p.fijo?p.turno:ffv("pe-turno"),linea:p.fijo?p.linea:ffv("pe-linea")};
     const cambios={}; Object.keys(nv).forEach(k=>{ if((p[k]??null)!==nv[k]) cambios[k]=nv[k]; });
     if(!Object.keys(cambios).length) return close();
     if(!validWO(nv.wo)) return document.getElementById("pe-err").textContent="Captura la WO del ensamble (letras y números, p. ej. CTI002647).";
@@ -212,4 +232,115 @@ function flujoPlanTag(p){
   const de=[...new Set(cons.flatMap(d=>d.de.map(a=>a.p.linea)))];
   if(de.length) out.push(`<span class="small muted" ${st}>Recibe subensambles de ${de.map(esc).join(", ")}</span>`);
   return out.length?`<div class="row" style="gap:4px;margin-top:4px">${out.join("")}</div>`:"";
+}
+
+/* ---------- Ensambles fijos (sl_fijos) ----------
+   Altas: quien modifica el plan; si el primer turno inicia dentro del plazo de anticipación, solo Gerencia.
+   Cambios (salvo la WO) y bajas: solo Gerencia, porque cambian turnos que pueden estar dentro del plazo. */
+function fijosPanel(){
+  const ed=can.editPlan(), ap=can.approve(), hoy=today();
+  const lista=Object.values(S.fijos||{}).filter(f=>!f.hasta||f.hasta>=hoy).sort((a,b)=>ordenNum(a.linea+a.ensamble,b.linea+b.ensamble));
+  const terminados=Object.values(S.fijos||{}).length-lista.length;
+  if(!lista.length&&!ed) return "";
+  const hoyDe=f=>{ const ps=activePlans(hoy).filter(p=>p.fijo===f._id); return ps.length?ps.map(p=>`${esc(p.turno)} <b>${fmtN(p.cantidad)}</b>`).join(" · "):'<span class="muted">No corre hoy</span>'; };
+  return `<div class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>Ensambles fijos</h3><span class="muted small">Corren siempre en su línea: en cada turno elegido se planean UPH × horas libres (descontando los demás planes de la línea)</span></div>
+    ${ed?'<button class="btn pri" id="fj-nuevo">Agregar ensamble fijo</button>':""}</div>
+    <div class="tbl-wrap"><table><thead><tr><th>Línea</th><th>Ensamble</th><th>WO</th><th class="num">UPH</th><th>Turnos</th><th>Días</th><th>Vigencia</th><th>Hoy (pzs)</th>${ed?"<th></th>":""}</tr></thead>
+    <tbody>${lista.length?lista.map(f=>{ const u=Number(f.uph)||Number(S.bom[safeId(f.ensamble)]?.uph)||0; return `<tr>
+      <td><b>${esc(f.linea)}</b></td><td class="mono">${esc(f.ensamble)}${S.bom[safeId(f.ensamble)]?"":'<div><span class="pill p-bad">Falta BOM</span></div>'}</td><td class="mono">${esc(f.wo||"")}</td>
+      <td class="num">${u?fmtN(u):'<span class="pill p-bad">Falta</span>'}${f.uph?"":u?'<div class="small muted">del BOM</div>':""}</td>
+      <td>${(f.turnos||[]).map(esc).join(", ")}</td><td>${esc(textoDias(f.dias))}</td>
+      <td class="small" style="white-space:nowrap">Desde ${esc(f.desde)}${f.hasta?`<br>hasta ${esc(f.hasta)}`:"<br>sin fin"}</td>
+      <td class="small">${f.desde>hoy?`<span class="muted">Inicia ${esc(f.desde)}</span>`:hoyDe(f)}</td>
+      ${ed?`<td><div class="row" style="flex-wrap:nowrap"><button class="btn ghost" data-fj-edit="${f._id}">${ap?"Editar":"Cambiar WO"}</button>${ap?`<button class="btn danger" data-fj-baja="${f._id}">Dar de baja</button>`:""}</div></td>`:""}</tr>`; }).join("")
+      :`<tr><td colspan="${ed?9:8}" class="empty">No hay ensambles fijos. ${ed?"Agrega uno para que se planee solo en cada turno.":""}</td></tr>`}</tbody></table></div>
+    ${terminados?`<p class="small muted" style="margin:8px 16px">${terminados} ensamble${terminados>1?"s":""} fijo${terminados>1?"s":""} ya terminado${terminados>1?"s":""} (no se muestra${terminados>1?"n":""}).</p>`:""}</div>`;
+}
+function bindFijos(app){
+  const nuevo=document.getElementById("fj-nuevo"); if(nuevo) nuevo.onclick=()=>openFijo(null);
+  app.querySelectorAll("[data-fj-edit]").forEach(b=>b.onclick=()=>openFijo(S.fijos[b.dataset.fjEdit]));
+  app.querySelectorAll("[data-fj-baja]").forEach(b=>b.onclick=()=>bajaFijo(S.fijos[b.dataset.fjBaja]));
+}
+// Primer turno de un ensamble fijo a partir de una fecha (revisa dos semanas), o null.
+function primerTurnoFijo(f,desde){
+  for(let i=0;i<14;i++){ const fecha=sumarDias(desde,i);
+    for(const t of Object.keys(cfg().turnos)) if(fijoCorre(f,fecha,t)) return {fecha,turno:t,inicio:shiftStart(fecha,t)}; }
+  return null;
+}
+function openFijo(f){
+  const root=document.getElementById("modal-root"), c=cfg(), nuevo=!f, ap=can.approve(), soloWO=!nuevo&&!ap;
+  const ens=Object.values(S.bom).map(b=>b.ensamble).sort(ordenNum);
+  // Por defecto empieza el primer día cuyo turno queda fuera del plazo de anticipación.
+  const limite=new Date(Date.now()+c.anticipacion*3600000), desdeDef=ap?today():sumarDias(limite.getFullYear()+"-"+String(limite.getMonth()+1).padStart(2,"0")+"-"+String(limite.getDate()).padStart(2,"0"),1);
+  const v=f||{ensamble:"",linea:"",uph:null,wo:"",turnos:Object.keys(c.turnos).slice(0,2),dias:[1,2,3,4,5,6],desde:desdeDef,hasta:""};
+  const dis=soloWO?"disabled":"";
+  root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="fj-t" style="width:min(640px,100%)">
+    <div class="ph"><h3 id="fj-t">${nuevo?"Agregar ensamble fijo":soloWO?"Cambiar WO del ensamble fijo":"Editar ensamble fijo"}</h3><button class="btn ghost" id="fj-x">Cancelar</button></div>
+    <form class="pb" id="f-fj">
+      <div class="row">
+        <div class="fld" style="flex:1"><label for="fj-ens">Ensamble</label><input id="fj-ens" list="dl-fj-ens" required autocomplete="off" value="${esc(v.ensamble)}" ${nuevo?"":"disabled"}><datalist id="dl-fj-ens">${ens.map(e=>`<option value="${esc(e)}">`).join("")}</datalist></div>
+        <div class="fld"><label for="fj-linea">Línea</label>${lineField("fj-linea",v.linea)}</div>
+      </div>
+      <div class="row">
+        <div class="fld"><label for="fj-wo">WO</label><input id="fj-wo" class="w-s" required autocomplete="off" style="text-transform:uppercase" value="${esc(v.wo||"")}" title="Una WO para todo el periodo"></div>
+        <div class="fld"><label for="fj-uph">UPH</label><input id="fj-uph" type="number" min="1" class="w-xs" value="${esc(v.uph||"")}" placeholder="BOM" ${dis}></div>
+        <div class="fld"><label for="fj-desde">Desde</label><input id="fj-desde" type="date" required value="${esc(v.desde)}" ${nuevo?"":"disabled"}></div>
+        <div class="fld"><label for="fj-hasta">Hasta <span class="muted">(opcional)</span></label><input id="fj-hasta" type="date" value="${esc(v.hasta||"")}" ${dis}></div>
+      </div>
+      <div class="fld"><label>Turnos</label><div class="row" style="gap:14px">${Object.keys(c.turnos).map(t=>`<label class="small"><input type="checkbox" data-fj-turno="${t}" ${(v.turnos||[]).includes(t)?"checked":""} ${dis}> ${t} <span class="muted">${esc(c.turnos[t].inicio)}–${esc(c.turnos[t].fin)}</span></label>`).join("")}</div></div>
+      <div class="fld"><label>Días</label><div class="row" style="gap:12px">${[1,2,3,4,5,6,0].map(d=>`<label class="small"><input type="checkbox" data-fj-dia="${d}" ${(v.dias||[]).includes(d)?"checked":""} ${dis}> ${DIAS_SEM[d]}</label>`).join("")}</div></div>
+      <p class="small muted" style="margin:0">En cada turno elegido se planean UPH × horas libres del turno: si ese turno la línea tiene otros planes, se descuenta su tiempo. Un turno se puede editar o marcar como «No corre» en la tabla del plan.${ap?"":` Sin permiso de aprobación, el primer turno debe iniciar con al menos ${fmtHoras(c.anticipacion)} de anticipación.`}</p>
+      <div class="err" id="fj-err"></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn pri">${nuevo?"Agregar":"Guardar"}</button></div>
+    </form></div></div>`;
+  const close=()=>root.innerHTML="", err=m=>{ document.getElementById("fj-err").textContent=m; };
+  document.getElementById("fj-x").onclick=close;
+  if(!nuevo&&!ap) document.getElementById("fj-linea").disabled=true;
+  document.getElementById("f-fj").onsubmit=async e=>{ e.preventDefault(); err("");
+    const marcados=sel=>[...root.querySelectorAll(sel)].filter(x=>x.checked);
+    const d={ensamble:nuevo?ffv("fj-ens"):f.ensamble,linea:ffv("fj-linea"),wo:normWO(ffv("fj-wo")),uph:Number(ffv("fj-uph"))||null,
+      turnos:marcados("[data-fj-turno]").map(x=>x.dataset.fjTurno),dias:marcados("[data-fj-dia]").map(x=>Number(x.dataset.fjDia)),
+      desde:nuevo?ffv("fj-desde"):f.desde,hasta:ffv("fj-hasta")||null};
+    if(!d.ensamble||!d.linea) return err("Elige el ensamble y la línea.");
+    if(!validWO(d.wo)) return err("Captura la WO (letras y números, p. ej. CTI002647).");
+    if(!(d.uph||Number(S.bom[safeId(d.ensamble)]?.uph))) return err(`Captura el UPH de ${d.ensamble}: con él se calcula la cantidad de cada turno.`);
+    if(!d.turnos.length) return err("Elige al menos un turno.");
+    if(!d.dias.length) return err("Elige al menos un día.");
+    if(d.hasta&&d.hasta<d.desde) return err("«Hasta» no puede ser antes de «Desde».");
+    // Un solo ensamble fijo por línea, turno y día en el mismo periodo.
+    const choca=Object.values(S.fijos||{}).find(x=>x._id!==f?._id&&x.activo!==false&&x.linea===d.linea&&x.turnos.some(t=>d.turnos.includes(t))&&x.dias.some(y=>d.dias.includes(y))
+      &&x.desde<=(d.hasta||"9999-12-31")&&(x.hasta||"9999-12-31")>=d.desde);
+    if(choca) return err(`La línea ${d.linea} ya tiene el ensamble fijo ${choca.ensamble} en ${choca.turnos.filter(t=>d.turnos.includes(t)).join(", ")} esos días.`);
+    if(nuevo&&!ap){ const pt=primerTurnoFijo(d,d.desde);
+      if(pt&&pt.inicio<new Date(Date.now()+c.anticipacion*3600000)) return err(`El primer turno (${pt.fecha} ${pt.turno}) inicia en menos de ${fmtHoras(c.anticipacion)}. Elige una fecha posterior o pide a Gerencia que lo agregue.`); }
+    const id=f?._id||newId();
+    const datos=nuevo?Object.assign(d,{activo:true,creado:Date.now(),por:S.me.gafete,porNombre:S.me.nombre,historial:[histEntry("alta")]})
+      :Object.assign({},f,soloWO?{wo:d.wo}:d,{historial:[...(f.historial||[]),histEntry("cambio")]});
+    const btn=e.submitter||e.target.querySelector(".btn.pri"); btn.disabled=true;
+    if(await safeWrite(()=>Store.set("fijos",id,datos))){ close(); toast(nuevo?`Ensamble fijo agregado: ${d.ensamble} en ${d.linea}.`:"Ensamble fijo actualizado."); } else btn.disabled=false;
+  };
+}
+// Baja: el último día que corre (hoy o después, si ya empezó: los turnos que ya corrieron conservan sus surtidos).
+// Los turnos posteriores ya guardados (editados u omitidos) que aún no inician se borran.
+function bajaFijo(f){
+  const root=document.getElementById("modal-root"), empezo=f.desde<=today(), min=empezo?today():sumarDias(f.desde,-1);
+  root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="fb-t">
+    <div class="ph"><h3 id="fb-t">Dar de baja ensamble fijo</h3><button class="btn ghost" id="fb-x">Cancelar</button></div>
+    <form class="pb" id="f-fb">
+      <div class="note"><b class="mono">${esc(f.ensamble)}</b> en <b>${esc(f.linea)}</b> · ${esc((f.turnos||[]).join(", "))} · ${esc(textoDias(f.dias))}</div>
+      <div class="fld"><label for="fb-h">Último día que corre</label><input id="fb-h" type="date" required value="${today()}" min="${esc(min)}"></div>
+      <p class="small muted" style="margin:0">${empezo?"Ya empezó: el último día puede ser hoy o después.":"Si eliges un día antes de que empiece, el ensamble fijo se elimina."}</p>
+      <div class="err" id="fb-err"></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn danger">Dar de baja</button></div>
+    </form></div></div>`;
+  const close=()=>root.innerHTML="";
+  document.getElementById("fb-x").onclick=close;
+  document.getElementById("f-fb").onsubmit=async e=>{ e.preventDefault(); const hasta=ffv("fb-h"), ahora=Date.now();
+    if(!hasta||hasta<min) return document.getElementById("fb-err").textContent=`El último día no puede ser antes del ${min}.`;
+    const sobran=Object.values(S.plan).filter(p=>p.fijo===f._id&&p.fecha>hasta&&!p.inicioReal&&shiftStart(p.fecha,p.turno).getTime()>ahora).map(p=>p._id);
+    const ok=await safeWrite(async()=>{ if(sobran.length) await Store.delMany("plan",sobran);
+      if(hasta<f.desde) await Store.del("fijos",f._id);
+      else await Store.set("fijos",f._id,Object.assign({},f,{hasta,historial:[...(f.historial||[]),histEntry("baja",{hasta})]})); });
+    if(ok){ close(); toast(hasta<f.desde?`Ensamble fijo ${f.ensamble} eliminado.`:`${f.ensamble} corre hasta el ${hasta}.`); }
+  };
 }

@@ -16,9 +16,9 @@
   if(error){ app.innerHTML=authCard(`<h2>No se pudo revisar tu acceso</h2><p class="err">${esc(authError(error))}</p><button class="btn" id="a-out">Cerrar sesión</button>`); return bindOut(); }
   if(!mine) return renderPending(app,session);
   if(mine.data.rol==="receptor"||!ROLES[mine.data.rol]) return renderNoAccess(app,mine.data);
-  const pending=new Set(["gafetes","bom","plan","config","surtidos","eventos"]);
+  const pending=new Set(["gafetes","bom","plan","fijos","config","surtidos","eventos"]);
   const first=c=>m=>{ S[c]=m; pending.delete(c); if(!pending.size) S.ready=true; if(S.ready) render(); };
-  ["gafetes","bom","plan"].forEach(c=>Store.watch(c,first(c)));
+  ["gafetes","bom","plan","fijos"].forEach(c=>Store.watch(c,first(c)));
   // Las imágenes de los mapas del layout son pesadas: se leen aparte, solo en la vista Layout de Líneas.
   Store.watch("config",first("config"),{sinPrefijo:"layout_img"});
   watchDia(first);
