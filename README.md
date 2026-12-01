@@ -207,6 +207,22 @@ Este proyecto de Supabase también lo usa **Control de Personal** (repositorio `
 
 El esquema de la base está en [`supabase/migrations/`](supabase/migrations/).
 
+## Versión de escritorio (Windows)
+
+La carpeta `escritorio/` genera un programa para Windows con los mismos archivos de la app web (Electron): no requiere instalación ni permisos de administrador y usa la misma base de datos, así que necesita internet. Las librerías (Supabase, Excel) y las fuentes van dentro del paquete, sin depender de CDN ni de Google Fonts.
+
+Para generar una versión (con Node.js 18 o más):
+
+```
+cd escritorio
+npm install
+npm run construir
+```
+
+Queda en `escritorio/dist/`: la carpeta `Surtido de Linea` (abrir `Surtido de Linea.exe`) y `SurtidoDeLinea-<versión>.zip` para distribuir. Sube `version` en `escritorio/package.json` en cada entrega. Si a los 20 s la app sigue en «Cargando…», muestra un diagnóstico (Supabase, internet, proxy y últimos errores) y deja un registro en `%APPDATA%\Surtido de Linea\registro.txt`; F12 abre las herramientas de desarrollo.
+
+Notas: el programa no está firmado, así que Windows puede mostrar «Windows protegió tu PC» (*Más información → Ejecutar de todas formas*); el nombre interno va sin acento porque Supabase rechaza caracteres fuera de ASCII en el User-Agent; «¿Olvidaste tu contraseña?» por correo no funciona en el escritorio (el administrador la restablece desde Usuarios). Si se cambia la versión de supabase-js o de SheetJS en `index.html`, hay que actualizar `escritorio/vendor/`; el script avisa si no las encuentra.
+
 ## Estructura
 
 ```
@@ -236,6 +252,7 @@ js/
   utilidades.js       Guardado con manejo de errores, confirmaciones y Excel
   arranque.js         Inicia la app (va al final del orden de carga)
 supabase/migrations/  Esquema de la base de datos
+escritorio/           Versión de escritorio para Windows (Electron): main.js, construir.js, librerías y fuentes
 supabase/functions/   Edge Functions sl-aprobar-acceso (crea la cuenta al aprobar) y sl-restablecer-contrasena
 ```
 

@@ -1,0 +1,12 @@
+{
+  "name": "surtido-de-linea-escritorio",
+  "version": "1.0.3",
+  "private": true,
+  "description": "Genera la versión de escritorio (Windows) de Surtido de Línea a partir de la app web de este repositorio",
+  "scripts": {
+    "construir": "node construir.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "18.3.6"
+  }
+}

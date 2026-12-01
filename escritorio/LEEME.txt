@@ -1,0 +1,19 @@
+SURTIDO DE LÍNEA - VERSIÓN DE ESCRITORIO
+
+Cómo abrirla
+1. Si tienes una versión anterior, borra su carpeta.
+2. Descomprime todo el .zip en una carpeta tuya fuera de OneDrive (por ejemplo C:\Users\tu_usuario\SurtidoDeLinea).
+   No la abras desde dentro del .zip.
+3. Entra a la carpeta "Surtido de Linea" y abre "Surtido de Linea.exe".
+4. Si Windows muestra "Windows protegió tu PC": "Más información" -> "Ejecutar de todas formas".
+5. Inicia sesión con tu mismo correo y contraseña de la app web.
+
+Si no termina de cargar
+- A los 20 segundos aparece una ventana "La aplicación no terminó de cargar" con un diagnóstico.
+  Presiona "Copiar diagnóstico" y envíalo a quien da soporte (o toma una captura).
+- El registro completo queda en: %APPDATA%\Surtido de Linea\registro.txt
+- F12 abre las herramientas de desarrollo; F5 recarga.
+
+Notas
+- No requiere instalación ni permisos de administrador. Necesita internet (mismos datos que la web).
+- "¿Olvidaste tu contraseña?" por correo no funciona en esta versión; el administrador la restablece desde Usuarios.

@@ -1,0 +1,96 @@
+// Versión de escritorio de Surtido de Línea: abre los mismos archivos de la app web dentro de una ventana propia.
+// Los datos siguen en Supabase, así que el equipo necesita salida a internet hacia Supabase.
+const { app, BrowserWindow, shell, Menu, net, session, dialog, clipboard } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const SUPABASE = "https://alkukgmfwiwxymwezedl.supabase.co";
+
+const RAIZ = path.join(__dirname, "app");
+if (!app.requestSingleInstanceLock()) app.quit();
+
+// Registro de lo que pasa al abrir (para diagnosticar): %APPDATA%\Surtido de Linea\registro.txt
+let REGISTRO = null;
+function log(...m) {
+  const linea = new Date().toISOString() + "  " + m.join(" ");
+  try { if (!REGISTRO) REGISTRO = path.join(app.getPath("userData"), "registro.txt"); fs.appendFileSync(REGISTRO, linea + "\r\n"); } catch {}
+}
+
+// Prueba la conexión con un servidor y regresa una línea legible con el resultado.
+async function probar(nombre, url, opciones) {
+  const t = Date.now();
+  try {
+    const r = await Promise.race([net.fetch(url, opciones), new Promise((_, no) => setTimeout(() => no(new Error("sin respuesta en 15 s")), 15000))]);
+    return `${nombre}: responde (HTTP ${r.status}, ${Date.now() - t} ms)`;
+  } catch (e) { return `${nombre}: NO responde (${e.message})`; }
+}
+
+async function diagnosticar(win, motivo) {
+  log("DIAGNÓSTICO:", motivo);
+  const proxy = await session.defaultSession.resolveProxy(SUPABASE).catch(() => "?");
+  const pruebas = await Promise.all([
+    probar("Supabase", SUPABASE + "/auth/v1/health", { headers: { apikey: "diagnostico" } }),
+    probar("Internet (google.com)", "https://www.google.com/generate_204"),
+  ]);
+  const texto = [`Motivo: ${motivo}`, `Proxy del sistema para Supabase: ${proxy}`, ...pruebas, "",
+    "Últimos eventos:", ...ULTIMOS.slice(-15)].join("\n");
+  pruebas.forEach((p) => log(p)); log("Proxy:", proxy);
+  const r = await dialog.showMessageBox(win, {
+    type: "warning", title: "Surtido de Línea", message: "La aplicación no terminó de cargar",
+    detail: texto + `\n\nRegistro completo: ${REGISTRO}`,
+    buttons: ["Copiar diagnóstico", "Abrir herramientas (F12)", "Reintentar", "Cerrar"], defaultId: 0, cancelId: 3, noLink: true,
+  });
+  if (r.response === 0) clipboard.writeText(texto);
+  if (r.response === 1) win.webContents.openDevTools({ mode: "detach" });
+  if (r.response === 2) win.reload();
+}
+const ULTIMOS = [];
+function evento(...m) { const s = m.join(" "); ULTIMOS.push(s); if (ULTIMOS.length > 50) ULTIMOS.shift(); log(s); }
+
+function crearVentana() {
+  const win = new BrowserWindow({
+    width: 1400, height: 900, minWidth: 360, minHeight: 500,
+    title: "Surtido de Línea", backgroundColor: "#eef1f4",
+    icon: path.join(RAIZ, "img", "icono-256.png"),
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
+  });
+  // Ligas externas (correo, documentación) en el navegador del equipo, no dentro de la app.
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith("file:")) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
+  // F12 o Ctrl+Mayús+I: herramientas de desarrollo; F5: recargar.
+  win.webContents.on("before-input-event", (e, i) => {
+    if (i.type !== "keyDown") return;
+    if (i.key === "F12" || (i.control && i.shift && i.key.toLowerCase() === "i")) win.webContents.toggleDevTools();
+    if (i.key === "F5") win.reload();
+  });
+  win.webContents.on("console-message", (e, nivel, msg, linea, fuente) => { if (nivel >= 2) evento("CONSOLA", msg, fuente ? `(${fuente}:${linea})` : ""); });
+  win.webContents.on("did-fail-load", (e, codigo, desc, url) => evento("NO CARGÓ", url, codigo, desc));
+  win.webContents.on("render-process-gone", (e, d) => evento("VENTANA CERRADA", d.reason));
+  // Si a los 20 s sigue en "Cargando…", muestra el diagnóstico.
+  win.webContents.on("did-finish-load", () => {
+    setTimeout(async () => {
+      const cargando = await win.webContents.executeJavaScript(`(document.getElementById("app")?.innerText||"").trim().startsWith("Cargando")`).catch(() => true);
+      if (cargando) diagnosticar(win, "Sigue en «Cargando…» después de 20 segundos");
+    }, 20000);
+  });
+  // Los archivos de la app se abren directo del disco (dentro del paquete).
+  win.loadFile(path.join(RAIZ, "index.html"));
+  return win;
+}
+
+// Identificación del programa ante los servidores solo con caracteres ASCII: un acento en el User-Agent hace que la
+// base de datos de Supabase responda con error.
+app.userAgentFallback = app.userAgentFallback.replace(/[^\x20-\x7e]/g, "");
+
+app.whenReady().then(() => {
+  log("Inicio", app.getVersion(), process.platform, process.arch, "Electron", process.versions.electron);
+  Menu.setApplicationMenu(null);
+  session.defaultSession.webRequest.onErrorOccurred((d) => evento("ERROR DE RED", d.url.replace(/^file:.*?app\.asar/, "…").slice(0, 120), d.error));
+  session.defaultSession.webRequest.onCompleted((d) => { if (d.statusCode >= 400) evento("HTTP", d.statusCode, d.url.replace(/^file:.*?app\.asar/, "…").slice(0, 120)); });
+  crearVentana();
+});
+// Proxy de la empresa con usuario y contraseña: se registra para el diagnóstico.
+app.on("login", (e, wc, det) => { evento("PROXY PIDE CREDENCIALES", det.isProxy ? "proxy" : "servidor", det.host); });
+app.on("second-instance", () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+app.on("window-all-closed", () => app.quit());
+process.on("uncaughtException", (e) => log("EXCEPCIÓN", e.stack || e.message));
