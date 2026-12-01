@@ -72,7 +72,7 @@ function dayTrips(fecha,surtidos,eventos,now){
   const prev=[S.surtidos,S.eventos]; S.surtidos=surtidos; S.eventos=eventos;
   const out=[];
   try{
-    activePlans().filter(p=>p.fecha===fecha).forEach(p=>computeItems(p).items.forEach(it=>it.trips.forEach(t=>{
+    activePlans(fecha).forEach(p=>computeItems(p).items.forEach(it=>it.trips.forEach(t=>{
       const s=tripStatus(t,now), d=s.done;
       out.push({fecha,turno:p.turno,linea:p.linea,ensamble:p.ensamble,wo:(d&&d.wo)||p.wo||"",estacion:it.estacion,np:it.np,cantidad:t.qty,
         programado:t.at?t.at.getTime():null,real:d?d.ts:null,retraso:d&&t.at?(d.ts-t.at.getTime())/60000:null,

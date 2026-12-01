@@ -1,7 +1,7 @@
 /* ===================== Surtido ===================== */
 function viewSurtido(app){
   const c=cfg(), now=Date.now();
-  const plans=activePlans().filter(p=>p.fecha===S.sel.fecha);
+  const plans=activePlans(S.sel.fecha);
   const lineas=[...new Set(plans.map(p=>p.linea))].sort();
   if(S.sel.linea && !lineas.includes(S.sel.linea)) S.sel.linea="";
   const shown=plans.filter(p=>(!S.sel.turno||p.turno===S.sel.turno)&&(!S.sel.linea||p.linea===S.sel.linea));
@@ -51,15 +51,15 @@ function viewSurtido(app){
   document.getElementById("s-turno").onchange=e=>{S.sel.turno=e.target.value;render();};
   document.getElementById("s-linea").onchange=e=>{S.sel.linea=e.target.value;render();};
   app.querySelectorAll("[data-confirm]").forEach(b=>b.onclick=()=>{
-    const [pid,idx,est,np]=JSON.parse(b.dataset.confirm); const p=S.plan[pid];
+    const [pid,idx,est,np]=JSON.parse(b.dataset.confirm); const p=planPorId(pid);
     const it=computeItems(p).items.find(x=>x.estacion===est&&x.np===np); openConfirm(p,it,it.trips.find(t=>t.k===idx));
   });
   app.querySelectorAll("[data-mover]").forEach(b=>b.onclick=()=>{
-    const [pid,est,np,k]=JSON.parse(b.dataset.mover); const p=S.plan[pid];
+    const [pid,est,np,k]=JSON.parse(b.dataset.mover); const p=planPorId(pid);
     const it=computeItems(p).items.find(x=>x.estacion===est&&x.np===np); openConfirm(p,it,it?.trips.find(t=>t.k===k));
   });
   app.querySelectorAll("[data-recount]").forEach(b=>b.onclick=()=>{
-    const [pid,est,np]=JSON.parse(b.dataset.recount); const p=S.plan[pid];
+    const [pid,est,np]=JSON.parse(b.dataset.recount); const p=planPorId(pid);
     openRecount(p,computeItems(p).items.find(x=>x.estacion===est&&x.np===np));
   });
   bindLineOps(app);
@@ -124,13 +124,13 @@ function bindLineOps(app){
     });
   });
   app.querySelectorAll("[data-start-plan]").forEach(b=>b.onclick=()=>{
-    const p=S.plan[b.dataset.startPlan];
+    const p=planPorId(b.dataset.startPlan);
     confirmBox(`¿Iniciar el ensamble ${p.ensamble} en ${p.linea} ahora (${fmtT(new Date())})? El primer surtido, con la estación llena, queda programado a esta hora.`,"Iniciar ensamble",async()=>{
       if(await safeWrite(()=>Store.set("plan",p._id,Object.assign({},p,{arranque:"manual",inicioReal:Date.now(),inicioPor:S.me.gafete,inicioPorNombre:S.me.nombre})))) toast(`${p.ensamble} iniciado en ${p.linea}.`);
     });
   });
   app.querySelectorAll("[data-unstart-plan]").forEach(b=>b.onclick=()=>{
-    const p=S.plan[b.dataset.unstartPlan];
+    const p=planPorId(b.dataset.unstartPlan);
     confirmBox(`¿${p.ensamble} no arrancó al inicio del turno? Sus surtidos quedan en espera hasta que alguien presione "Iniciar ensamble".`,"Dejar en espera",
       ()=>safeWrite(()=>Store.set("plan",p._id,Object.assign({},p,{arranque:"manual",inicioReal:null}))));
   });

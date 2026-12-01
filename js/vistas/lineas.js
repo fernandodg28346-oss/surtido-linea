@@ -2,7 +2,7 @@
    Una línea está al 100 % cuando todos los surtidos cuya hora ya llegó están confirmados. */
 function lineBoard(fecha,turno,now){
   const L={};
-  activePlans().filter(p=>p.fecha===fecha&&(!turno||p.turno===turno)).forEach(p=>{
+  activePlans(fecha).filter(p=>!turno||p.turno===turno).forEach(p=>{
     const ln=L[p.linea]=L[p.linea]||{linea:p.linea,ens:new Set(),turnos:new Set(),ok:0,due:0,soon:0,total:0,done:0,pend:[],st:{},err:[],waiting:[],paro:activeStop(fecha,p.linea)};
     ln.ens.add(p.ensamble); ln.turnos.add(p.turno);
     const r=computeItems(p); if(r.error) ln.err.push(r.error); if(r.waiting) ln.waiting.push(p);
