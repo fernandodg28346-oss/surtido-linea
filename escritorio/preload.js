@@ -6,5 +6,8 @@ contextBridge.exposeInMainWorld("slEscritorio", {
     config: () => ipcRenderer.invoke("sql:config"),
     guardar: (c) => ipcRenderer.invoke("sql:guardar", c),
     probar: (cual, params) => ipcRenderer.invoke("sql:probar", cual, params),
+    bom: (tla) => ipcRenderer.invoke("sql:bom", tla),
+    wo: (lista) => ipcRenderer.invoke("sql:wo", lista),
+    inventario: (nps) => ipcRenderer.invoke("sql:inventario", nps),
   },
 });

@@ -330,3 +330,5 @@ button.ly-flecha:hover{background:#0f5f8c;color:#fff}
 .sql-tabla{max-height:260px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
 .sql-tabla th,.sql-tabla td{white-space:nowrap}
 .sql-pre{white-space:pre-wrap;font-size:12px;background:var(--panel-2);padding:8px;border-radius:6px;max-height:200px;overflow:auto}
+.bb-tabla input,.bb-tabla select{padding:4px 6px;font-size:13px}
+.bb-tabla td{vertical-align:middle}

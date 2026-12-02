@@ -37,6 +37,7 @@ function viewSurtido(app){
     <div><div class="lbl">Vencidos</div><div class="v ${due?"bad":""}">${due}</div></div>
     <div><div class="lbl">Siguiente surtido</div><div class="v">${next?fmtT(next):"—"}</div></div>
   </div>
+  ${avisoMaterial()}
   ${errors.length?`<div class="note" style="margin-bottom:16px;border-color:var(--bad);color:var(--bad)">${[...new Set(errors)].map(esc).join(" · ")}. Corrígelo en BOM o Plan.</div>`:""}
   ${prods.length?`<div class="note flujo-aviso" style="margin-bottom:16px">${porMover?`Deberás mover <b>${fmtN(porMover)} pzs</b> de producto terminado a la siguiente estación.`:"Sin movimientos pendientes de producto terminado."}${alAlmacen?` <b>${fmtN(alAlmacen)} pzs</b> no tienen consumo en las siguientes estaciones: envíalas al almacén.`:""}</div>`:""}
   ${prods.length?`<div class="panel" style="margin-bottom:16px"><div class="ph"><h3>Producto terminado</h3><span class="muted small">Se mueve directo a la estación que lo consume, al llegar a su punto de reorden</span></div>

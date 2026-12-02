@@ -64,13 +64,36 @@ try {
     foreach ($prop in $p.PSObject.Properties) { [void]$cmd.Parameters.AddWithValue('@' + $prop.Name, [string]$prop.Value) }
   }
   $rd = $cmd.ExecuteReader()
+  $todas = New-Object System.Collections.ArrayList
+  for ($i = 0; $i -lt $rd.FieldCount; $i++) { [void]$todas.Add($rd.GetName($i)) }
+  $buscar = { param($nombre) for ($j = 0; $j -lt $todas.Count; $j++) { if ([string]::Equals($todas[$j], $nombre, [StringComparison]::OrdinalIgnoreCase)) { return $j } }; return -1 }
+  # Columnas a regresar (SL_COLS) o todas.
+  $sel = New-Object System.Collections.ArrayList
+  if ($env:SL_COLS) { foreach ($n in (ConvertFrom-Json $env:SL_COLS)) { $j = & $buscar $n; if ($j -lt 0) { throw ('No se encontró la columna ' + $n + '. Columnas: ' + ($todas -join ', ')) }; [void]$sel.Add($j) } }
+  else { for ($i = 0; $i -lt $todas.Count; $i++) { [void]$sel.Add($i) } }
   $cols = New-Object System.Collections.ArrayList
-  for ($i = 0; $i -lt $rd.FieldCount; $i++) { [void]$cols.Add($rd.GetName($i)) }
+  foreach ($j in $sel) { [void]$cols.Add($todas[$j]) }
+  # Filtro por lista de valores de una columna (SL_FILTRO_COL / SL_FILTRO) y valores distintos de otra (SL_DISTINTO).
+  $iFil = -1; $filtro = $null
+  if ($env:SL_FILTRO_COL) {
+    $iFil = & $buscar $env:SL_FILTRO_COL; if ($iFil -lt 0) { throw ('No se encontró la columna ' + $env:SL_FILTRO_COL + '. Columnas: ' + ($todas -join ', ')) }
+    $filtro = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $txt = $env:SL_FILTRO
+    if ($env:SL_FILTRO_ARCH) { $txt = [System.IO.File]::ReadAllText($env:SL_FILTRO_ARCH, [System.Text.Encoding]::UTF8) }
+    foreach ($x in (ConvertFrom-Json $txt)) { [void]$filtro.Add(([string]$x).Trim()) }
+  }
+  $iDis = -1; $distintos = New-Object 'System.Collections.Generic.HashSet[string]'
+  if ($env:SL_DISTINTO) { $iDis = & $buscar $env:SL_DISTINTO }
+  $todo = $env:SL_TODO -eq '1'
   $max = [int]$env:SL_MAX
   $filas = New-Object System.Collections.ArrayList
-  while (($filas.Count -lt $max) -and $rd.Read()) {
+  $hayMas = $false
+  while ($rd.Read()) {
+    if ($iDis -ge 0) { $dv = $rd.GetValue($iDis); if (-not ($dv -is [System.DBNull])) { [void]$distintos.Add(([string]$dv).Trim()) } }
+    if ($iFil -ge 0) { $fv = $rd.GetValue($iFil); if (($fv -is [System.DBNull]) -or (-not $filtro.Contains(([string]$fv).Trim()))) { continue } }
+    if ($filas.Count -ge $max) { $hayMas = $true; if ($todo) { continue } else { break } }
     $f = New-Object System.Collections.ArrayList
-    for ($i = 0; $i -lt $rd.FieldCount; $i++) {
+    foreach ($i in $sel) {
       $v = $rd.GetValue($i)
       if ($v -is [System.DBNull]) { $v = $null }
       elseif ($v -is [datetime]) { $v = $v.ToString('yyyy-MM-ddTHH:mm:ss') }
@@ -81,10 +104,10 @@ try {
     }
     [void]$filas.Add($f)
   }
-  $hayMas = $false
-  if ($filas.Count -ge $max) { $hayMas = $rd.Read() }
   $cmd.Cancel(); $rd.Close(); $cn.Close()
-  $res = @{ ok = $true; usuario = $usuario; columnas = $cols; filas = $filas; hayMas = $hayMas; ms = $reloj.ElapsedMilliseconds }
+  $dis = New-Object System.Collections.ArrayList
+  foreach ($d in $distintos) { [void]$dis.Add($d) }
+  $res = @{ ok = $true; usuario = $usuario; columnas = $cols; filas = $filas; hayMas = $hayMas; distintos = $dis; ms = $reloj.ElapsedMilliseconds }
 } catch {
   $e = $_.Exception
   while ($e.InnerException) { $e = $e.InnerException }
@@ -94,17 +117,25 @@ ConvertTo-Json -InputObject $res -Depth 6 -Compress
 `;
 const SCRIPT_B64 = Buffer.from(SCRIPT, "utf16le").toString("base64");
 
-function ejecutar(c, sql, params, max, timeout) {
+function ejecutar(c, sql, params, max, timeout, extra) {
   return new Promise((resolve) => {
     if (process.platform !== "win32") return resolve({ ok: false, error: "Las consultas a SQL Server solo funcionan en Windows." });
     const env = Object.assign({}, process.env, {
       SL_SRV: c.servidor, SL_DB: c.base || "", SL_SQL: sql, SL_PARAMS: JSON.stringify(params || {}),
       SL_MAX: String(max), SL_TIMEOUT: String(timeout),
       SL_USR: c.auth === "sql" ? c.usuario : "", SL_PWD: c.auth === "sql" ? descifrar(c.password) : "",
-    });
+      SL_COLS: "", SL_FILTRO_COL: "", SL_FILTRO: "[]", SL_DISTINTO: "", SL_TODO: "",
+    }, extra || {});
+    // Una variable de entorno de Windows admite ~32 KB: la lista para filtrar va en un archivo temporal.
+    let temporal = "";
+    if (env.SL_FILTRO.length > 8000) {
+      temporal = path.join(app.getPath("temp"), `surtido-filtro-${process.pid}-${Date.now()}.json`);
+      fs.writeFileSync(temporal, env.SL_FILTRO, "utf8"); env.SL_FILTRO_ARCH = temporal; env.SL_FILTRO = "[]";
+    }
     const t = Date.now();
     execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", SCRIPT_B64],
       { env, windowsHide: true, timeout: (timeout + 30) * 1000, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+        if (temporal) fs.rm(temporal, { force: true }, () => {});
         const txt = String(stdout || "").trim();
         try { const r = JSON.parse(txt.slice(txt.indexOf("{"))); r.msTotal = Date.now() - t; return resolve(r); }
         catch { resolve({ ok: false, error: err ? (err.killed ? "La consulta tardó demasiado y se canceló." : err.message) : "Respuesta no válida de PowerShell.", detalle: (String(stderr || "") + "\n" + txt).trim().slice(0, 4000) }); }
@@ -137,6 +168,35 @@ function consultaPrueba(cual, c, p) {
   return { error: "Consulta desconocida." };
 }
 
+// Consultas de trabajo. Regresan filas como objetos {columna: valor}.
+const aObjetos = (r) => (r.filas || []).map((f) => Object.fromEntries(r.columnas.map((k, i) => [k, f[i]])));
+async function consultaBom(c, tla) {
+  if (!c.bom) return { ok: false, error: "Falta configurar la tabla del BOM (Ajustes → Conexión a SQL Server)." };
+  tla = String(tla || "").trim(); if (!tla || tla.length > 80) return { ok: false, error: "Ensamble inválido." };
+  // Solo los componentes directos (nivel 1) del ensamble, con su cantidad por unidad (Quantity).
+  const r = await ejecutar(c, `SELECT CHILD, Child_Desc, Quantity, ItemType, PHANTOM, Position, EffectiveDate, ExpireDate FROM ${c.bom} WITH (NOLOCK) WHERE TLA = @tla AND LVL = 1`, { tla }, 3000, 90);
+  return r.ok ? { ok: true, filas: aObjetos(r), usuario: r.usuario, ms: r.ms } : r;
+}
+async function consultaWo(c, lista) {
+  if (!c.linked || !c.tablaWo) return { ok: false, error: "Falta configurar el servidor vinculado y la tabla de WO." };
+  const wos = [...new Set((lista || []).map((x) => String(x || "").trim().toUpperCase()))].filter((x) => reWo.test(x)).slice(0, 300);
+  if (!wos.length) return { ok: true, filas: [] };
+  // OPENQUERY no acepta parámetros: cada WO se valida (letras, números y guion) antes de ir en el texto.
+  const interna = `SELECT T$PDNO, T$MITM, T$QRDR, T$QDLV, T$OSTA, T$CWAR, T$PRDT, T$DLDT FROM ${c.tablaWo} WHERE T$PDNO IN (${wos.map((w) => `''${w}''`).join(",")})`;
+  const r = await ejecutar(c, `SELECT * FROM OPENQUERY(${c.linked}, '${interna}')`, {}, 1000, 180);
+  return r.ok ? { ok: true, filas: aObjetos(r), usuario: r.usuario, ms: r.ms } : r;
+}
+async function consultaInventario(c, nps) {
+  if (!c.inventario) return { ok: false, error: "Falta configurar el procedimiento de inventario." };
+  const lista = [...new Set((nps || []).map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 20000);
+  // Solo regresa los NP pedidos (los de los BOM) y la lista de almacenes que aparecen en todo el inventario.
+  const r = await ejecutar(c, `EXEC ${c.inventario}`, {}, 50000, 600, {
+    SL_COLS: JSON.stringify(["whs", "item", "Qty", "Nettable", "Query_Updated"]), SL_FILTRO_COL: "item", SL_FILTRO: JSON.stringify(lista),
+    SL_DISTINTO: "whs", SL_TODO: "1",
+  });
+  return r.ok ? { ok: true, filas: aObjetos(r), almacenes: r.distintos || [], usuario: r.usuario, ms: r.ms, hayMas: r.hayMas } : r;
+}
+
 function registrar(log) {
   ipcMain.handle("sql:config", () => cfgPublica());
   ipcMain.handle("sql:guardar", (e, nueva) => {
@@ -154,6 +214,15 @@ function registrar(log) {
     fs.writeFileSync(archivoCfg(), JSON.stringify(sig, null, 2));
     return { ok: true, config: cfgPublica() };
   });
+  const trabajo = (nombre, fn) => ipcMain.handle(nombre, async (e, arg) => {
+    const c = leerCfg(); const err = validarCfg(c); if (err) return { ok: false, error: err + " Revisa Ajustes → Conexión a SQL Server." };
+    log("SQL", nombre, "en", c.servidor);
+    const r = await fn(c, arg); log("SQL", nombre, r.ok ? `ok (${(r.filas || []).length} filas, ${r.ms || 0} ms)` : "error: " + r.error);
+    return r;
+  });
+  trabajo("sql:bom", consultaBom);
+  trabajo("sql:wo", consultaWo);
+  trabajo("sql:inventario", consultaInventario);
   ipcMain.handle("sql:probar", async (e, cual, p) => {
     const c = leerCfg(); const err = validarCfg(c); if (err) return { ok: false, error: err };
     const q = consultaPrueba(cual, c, p || {}); if (q.error) return { ok: false, error: q.error };

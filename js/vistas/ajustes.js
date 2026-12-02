@@ -32,6 +32,7 @@ function viewAjustes(app){
         :`<tr><td colspan="4" class="empty">${lineas.length?"Ninguna línea coincide con la búsqueda.":"Aún no hay líneas. Agrégalas en Líneas → Layout → Editar layout. Mientras el catálogo esté vacío, la línea del plan se escribe a mano."}</td></tr>`}</tbody></table></div></div>
   </div>
   ${permisosPanel()}
+  ${inventarioPanel()}
   ${sqlPanel()}`;
   document.getElementById("f-cfg").onsubmit=async e=>{e.preventDefault();
     const turnos={}; Object.keys(c.turnos).forEach(t=>turnos[t]={inicio:ffv(`c-${t}-i`),fin:ffv(`c-${t}-f`)});
@@ -39,6 +40,7 @@ function viewAjustes(app){
     if(await safeWrite(()=>Store.set("config","general",{pct,tolerancia:Number(ffv("c-tol"))||0,anticipacionHoras:Math.max(0,Number(ffv("c-ant"))||0),turnos}))) toast("Parámetros guardados");};
   bindPermisos(app);
   bindSql(app);
+  bindInventario(app);
   const lq=document.getElementById("l-q");
   lq.oninput=()=>{ S.sel.qLin=lq.value; const pos=lq.selectionStart; render(); const n=document.getElementById("l-q"); n.focus(); n.setSelectionRange(pos,pos); };
   const items=()=>JSON.parse(JSON.stringify(S.config.lineas?.items||[]));

@@ -212,6 +212,7 @@ Este proyecto de Supabase también lo usa **Control de Personal** (repositorio `
 - **Cuentas desde Surtido de Línea:** la función `sl-aprobar-acceso` crea la cuenta o, si el correo ya tiene una, la liga al gafete sin cambiar su contraseña.
 - **Restablecer contraseña desde Surtido de Línea:** `sl-restablecer-contrasena` solo cambia cuentas ligadas a un gafete de Surtido, pero como la cuenta es compartida, la contraseña temporal también aplica en Control de Personal. Las dos apps piden crear una contraseña propia al entrar (`debe_cambiar`).
 - **Avisos:** cada app tiene su tabla (`sl_avisos` y `avisos`); ninguna escribe en la de la otra.
+- **Datos de BAAN:** tabla propia `sl_baan` (migración `20261202120000_sl_baan.sql`), con las mismas reglas que `sl_plan`.
 - **Ensambles fijos:** tabla propia `sl_fijos` (migración `20261201120000_sl_fijos.sql`), con las mismas reglas que `sl_plan`.
 
 ## Configuración
@@ -236,6 +237,13 @@ Queda en `escritorio/dist/`: la carpeta `Surtido de Linea` (abrir `Surtido de Li
 
 **Conexión a SQL Server (solo escritorio):** en **Ajustes → Conexión a SQL Server** se configura, en cada equipo, el servidor, la base, las credenciales (el usuario de Windows de quien usa el programa, o usuario y contraseña de SQL, guardada cifrada con el cifrado de Windows) y los nombres de la tabla del BOM, el procedimiento de inventario y la tabla de WO de BAAN (por servidor vinculado). **Probar** corre cada consulta con 5 filas y muestra las columnas. Las consultas son de solo lectura, están fijas en `escritorio/sql.js` y se ejecutan con PowerShell 5.1 y `System.Data.SqlClient` (ya vienen en Windows). La configuración se guarda en `%APPDATA%\Surtido de Linea\sql.json`; los valores iniciales de la empresa van en `escritorio/sql-predeterminado.json`, un archivo local que no se sube al repositorio porque es público.
 
+**Datos de BAAN (escritorio):** con la conexión configurada, el programa de escritorio trae datos de solo lectura y los guarda en `sl_baan`, así la web y los demás equipos también los ven:
+
+- **BOM → Traer de BAAN:** componentes de nivel 1 del ensamble (CHILD, Child_Desc, Quantity), vigentes hoy. Vista previa antes de guardar: NP nuevos, cantidades que cambiaron y NP que ya no están en BAAN (desmarcados; se pueden conservar). La estación y el empaque no vienen de BAAN: se conservan los del BOM actual y se capturan los de NP nuevos.
+- **Plan → WO:** el botón **BAAN** junto a la WO trae el ensamble y propone como cantidad lo que falta por correr (T$QRDR − T$QDLV). En la tabla, cada WO muestra la orden, lo entregado y lo que falta por correr, con aviso si el plan pide más.
+- **Material para el plan:** los surtidos pendientes hasta el fin del turno siguiente (mismo cálculo que Surtido, sin subensambles) contra el inventario *Net* de nuestros almacenes (**Ajustes → Inventario de BAAN**). Lo que no alcanza se muestra en Plan de producción y como aviso en Surtido, con lo que hay en otros almacenes.
+- **Actualizar de BAAN** (Plan y Ajustes) trae las WO del plan (desde ayer y de los ensambles fijos) y el inventario de los NP de los BOM. En **Ajustes → Conexión a SQL Server** se puede activar que un equipo lo haga solo cada 30 min.
+
 Notas: el programa no está firmado, así que Windows puede mostrar «Windows protegió tu PC» (*Más información → Ejecutar de todas formas*); el nombre interno va sin acento porque Supabase rechaza caracteres fuera de ASCII en el User-Agent; «¿Olvidaste tu contraseña?» por correo no funciona en el escritorio (el administrador la restablece desde Usuarios). Si se cambia la versión de supabase-js o de SheetJS en `index.html`, hay que actualizar `escritorio/vendor/`; el script avisa si no las encuentra.
 
 ## Estructura
@@ -250,6 +258,7 @@ js/
   estado.js           Estado de la app, parámetros, roles y permisos
   calculo.js          Cálculo del programa de surtido (paros, reconteos, arranque)
   flujo.js            Flujo entre procesos: subensambles, dónde se producen y se consumen
+  baan.js             Datos de BAAN: WO, inventario y material para el plan
   fijos.js            Ensambles fijos: turnos generados (UPH × horas libres) y búsqueda de planes por id
   sesion.js           Navegación, menú y usuario en sesión
   acceso.js           Inicio de sesión, solicitar acceso, primer ingreso y cambio de contraseña
