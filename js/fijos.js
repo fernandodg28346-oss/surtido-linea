@@ -10,7 +10,11 @@ const horasTurno=(fecha,turno)=>(shiftEnd(fecha,turno)-shiftStart(fecha,turno))/
 function sumarDias(fecha,n){ const d=new Date(fecha+"T00:00:00"); d.setDate(d.getDate()+n);
   return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 const fijoVigente=(f,fecha)=>f.activo!==false&&f.desde<=fecha&&(!f.hasta||fecha<=f.hasta);
-const fijoCorre=(f,fecha,turno)=>fijoVigente(f,fecha)&&(f.dias||[]).includes(diaSemana(fecha))&&(f.turnos||[]).includes(turno);
+// retiradoTs: se retiró en ese momento; ya no corre ningún turno que empiece después.
+const fijoCorre=(f,fecha,turno)=>fijoVigente(f,fecha)&&(f.dias||[]).includes(diaSemana(fecha))&&(f.turnos||[]).includes(turno)
+  &&!(f.retiradoTs&&shiftStart(fecha,turno).getTime()>=f.retiradoTs);
+// Un ensamble fijo ya terminado: pasó su último día, o se retiró y no le queda ningún turno por correr.
+const fijoTerminado=f=>(f.hasta&&f.hasta<today())||(!!f.retiradoTs&&f.retiradoTs<=Date.now());
 // Horas que ocupan en una línea y turno los planes que no son de ese ensamble fijo.
 function horasOcupadas(fecha,turno,linea,fijoId){
   return Object.values(S.plan).filter(p=>p.fecha===fecha&&p.turno===turno&&p.linea===linea&&p.fijo!==fijoId&&!p.omitido&&p.pendiente?.tipo!=="alta")

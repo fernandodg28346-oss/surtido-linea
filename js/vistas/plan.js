@@ -259,7 +259,7 @@ function flujoPlanTag(p){
    Cambios (salvo la WO) y bajas: solo Gerencia, porque cambian turnos que pueden estar dentro del plazo. */
 function fijosPanel(){
   const ed=can.editPlan(), ap=can.approve(), hoy=today();
-  const lista=Object.values(S.fijos||{}).filter(f=>!f.hasta||f.hasta>=hoy).sort((a,b)=>ordenNum(a.linea+a.ensamble,b.linea+b.ensamble));
+  const lista=Object.values(S.fijos||{}).filter(f=>!fijoTerminado(f)).sort((a,b)=>ordenNum(a.linea+a.ensamble,b.linea+b.ensamble));
   const terminados=Object.values(S.fijos||{}).length-lista.length;
   if(!lista.length&&!ed) return "";
   const hoyDe=f=>{ const ps=activePlans(hoy).filter(p=>p.fijo===f._id); return ps.length?ps.map(p=>`${esc(p.turno)} <b>${fmtN(p.cantidad)}</b>`).join(" · "):'<span class="muted">No corre hoy</span>'; };
@@ -328,7 +328,7 @@ function openFijo(f){
     if(!d.dias.length) return err("Elige al menos un día.");
     if(d.hasta&&d.hasta<d.desde) return err("«Hasta» no puede ser antes de «Desde».");
     // Un solo ensamble fijo por línea, turno y día en el mismo periodo.
-    const choca=Object.values(S.fijos||{}).find(x=>x._id!==f?._id&&x.activo!==false&&x.linea===d.linea&&x.turnos.some(t=>d.turnos.includes(t))&&x.dias.some(y=>d.dias.includes(y))
+    const choca=Object.values(S.fijos||{}).find(x=>x._id!==f?._id&&x.activo!==false&&!fijoTerminado(x)&&x.linea===d.linea&&x.turnos.some(t=>d.turnos.includes(t))&&x.dias.some(y=>d.dias.includes(y))
       &&x.desde<=(d.hasta||"9999-12-31")&&(x.hasta||"9999-12-31")>=d.desde);
     if(choca) return err(`La línea ${d.linea} ya tiene el ensamble fijo ${choca.ensamble} en ${choca.turnos.filter(t=>d.turnos.includes(t)).join(", ")} esos días.`);
     if(nuevo&&!ap){ const pt=primerTurnoFijo(d,d.desde);
@@ -340,28 +340,47 @@ function openFijo(f){
     if(await safeWrite(()=>Store.set("fijos",id,datos))){ close(); toast(nuevo?`Ensamble fijo agregado: ${d.ensamble} en ${d.linea}.`:"Ensamble fijo actualizado."); } else btn.disabled=false;
   };
 }
-// Baja: el último día que corre (hoy o después, si ya empezó: los turnos que ya corrieron conservan sus surtidos).
-// Los turnos posteriores ya guardados (editados u omitidos) que aún no inician se borran.
-function bajaFijo(f){
-  const root=document.getElementById("modal-root"), empezo=f.desde<=today(), min=empezo?today():sumarDias(f.desde,-1);
+// Baja de un ensamble fijo:
+// - Eliminar: si ninguno de sus turnos tiene surtidos registrados, se borra con sus turnos guardados.
+// - Retirar ahora: ya no corre ningún turno que no haya empezado (los que ya empezaron conservan sus surtidos).
+// - Último día: corre hasta esa fecha (hoy o después si ya empezó).
+// En los tres casos se borran sus turnos guardados (editados u omitidos) que aún no inician.
+async function bajaFijo(f){
+  const root=document.getElementById("modal-root"), hoy=today(), empezo=f.desde<=hoy, min=empezo?hoy:f.desde;
+  root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true"><div class="pb muted">Revisando surtidos del ensamble fijo…</div></div></div>`;
+  // ¿Tiene surtidos registrados en alguno de sus turnos? (ids "fijo__<id>__…")
+  let conSurtidos=null;
+  try{ const {data,error}=await Store.sb.from("sl_surtidos").select("id").gte("data->>planId","fijo__"+f._id+"__").lte("data->>planId","fijo__"+f._id+"__~").limit(1);
+    if(error) throw error; conSurtidos=data.length>0; }catch(e){ conSurtidos=null; }
+  const puedeEliminar=conSurtidos===false, def=puedeEliminar?"eliminar":"ahora";
   root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="fb-t">
     <div class="ph"><h3 id="fb-t">Dar de baja ensamble fijo</h3><button class="btn ghost" id="fb-x">Cancelar</button></div>
     <form class="pb" id="f-fb">
-      <div class="note"><b class="mono">${esc(f.ensamble)}</b> en <b>${esc(f.linea)}</b> · ${esc((f.turnos||[]).join(", "))} · ${esc(textoDias(f.dias))}</div>
-      <div class="fld"><label for="fb-h">Último día que corre</label><input id="fb-h" type="date" required value="${today()}" min="${esc(min)}"></div>
-      <p class="small muted" style="margin:0">${empezo?"Ya empezó: el último día puede ser hoy o después.":"Si eliges un día antes de que empiece, el ensamble fijo se elimina."}</p>
+      <div class="note"><b class="mono">${esc(f.ensamble)}</b> en <b>${esc(f.linea)}</b> · ${esc((f.turnos||[]).join(", "))} · ${esc(textoDias(f.dias))} · desde ${esc(f.desde)}</div>
+      ${puedeEliminar?`<label class="small fb-op"><input type="radio" name="fb-op" value="eliminar" ${def==="eliminar"?"checked":""}> <b>Eliminarlo</b> — no tiene surtidos registrados; desaparece del plan.</label>`:""}
+      <label class="small fb-op"><input type="radio" name="fb-op" value="ahora" ${def==="ahora"?"checked":""}> <b>Retirarlo ahora</b> — ya no corre ningún turno que no haya empezado (tampoco los de más tarde hoy).${conSurtidos?" Los turnos que ya corrieron conservan sus surtidos.":""}</label>
+      <label class="small fb-op"><input type="radio" name="fb-op" value="fecha"> <b>Último día que corre:</b> <input id="fb-h" type="date" value="${esc(min)}" min="${esc(min)}" style="margin-left:6px"></label>
       <div class="err" id="fb-err"></div>
       <div class="row" style="justify-content:flex-end"><button class="btn danger">Dar de baja</button></div>
     </form></div></div>`;
   const close=()=>root.innerHTML="";
   document.getElementById("fb-x").onclick=close;
-  document.getElementById("f-fb").onsubmit=async e=>{ e.preventDefault(); const hasta=ffv("fb-h"), ahora=Date.now();
-    if(!hasta||hasta<min) return document.getElementById("fb-err").textContent=`El último día no puede ser antes del ${min}.`;
-    const sobran=Object.values(S.plan).filter(p=>p.fijo===f._id&&p.fecha>hasta&&!p.inicioReal&&shiftStart(p.fecha,p.turno).getTime()>ahora).map(p=>p._id);
-    const ok=await safeWrite(async()=>{ if(sobran.length) await Store.delMany("plan",sobran);
-      if(hasta<f.desde) await Store.del("fijos",f._id);
-      else await Store.set("fijos",f._id,Object.assign({},f,{hasta,historial:[...(f.historial||[]),histEntry("baja",{hasta})]})); });
-    if(ok){ close(); toast(hasta<f.desde?`Ensamble fijo ${f.ensamble} eliminado.`:`${f.ensamble} corre hasta el ${hasta}.`); }
+  document.getElementById("fb-h").onfocus=()=>{ root.querySelector('[name="fb-op"][value="fecha"]').checked=true; };
+  document.getElementById("f-fb").onsubmit=async e=>{ e.preventDefault();
+    const op=root.querySelector('[name="fb-op"]:checked')?.value, ahora=Date.now(), err=m=>{ document.getElementById("fb-err").textContent=m; };
+    let hasta=hoy;
+    if(op==="fecha"){ hasta=ffv("fb-h"); if(!hasta||hasta<min) return err(`El último día no puede ser antes del ${min}.`); }
+    // Turnos guardados que ya no van a correr y aún no inician.
+    const sobran=Object.values(S.plan).filter(p=>p.fijo===f._id&&!p.inicioReal&&shiftStart(p.fecha,p.turno).getTime()>ahora&&(op!=="fecha"||p.fecha>hasta)).map(p=>p._id);
+    const todos=Object.values(S.plan).filter(p=>p.fijo===f._id).map(p=>p._id);
+    const btn=e.submitter||e.target.querySelector(".btn.danger"); btn.disabled=true;
+    const ok=await safeWrite(async()=>{
+      if(op==="eliminar"){ if(todos.length) await Store.delMany("plan",todos); await Store.del("fijos",f._id); return; }
+      if(sobran.length) await Store.delMany("plan",sobran);
+      const cambio=op==="ahora"?{hasta,retiradoTs:ahora}:{hasta};
+      await Store.set("fijos",f._id,Object.assign({},f,cambio,{historial:[...(f.historial||[]),histEntry(op==="ahora"?"retiró":"baja",cambio)]})); });
+    if(!ok){ btn.disabled=false; return; }
+    close(); toast(op==="eliminar"?`Ensamble fijo ${f.ensamble} eliminado.`:op==="ahora"?`${f.ensamble} retirado: ya no corre en ${f.linea}.`:`${f.ensamble} corre hasta el ${hasta}.`);
   };
 }
 
