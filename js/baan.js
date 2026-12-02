@@ -2,8 +2,8 @@
    La versión de escritorio consulta el SQL Server de la empresa (solo lectura) y guarda aquí lo que trae, para que la web
    y los demás equipos lo vean: "wo__<orden>" {pdno, item, qrdr, qdlv, osta, cwar, prdt, dldt, actualizado} e
    "inventario" {actualizado, consultaAl, almacenes, items:{np:{almacén:cantidad}}, noNet:{np:cantidad}}.
-   En Ajustes se elige qué almacenes son de línea y cuáles son el almacén local (sl_config "inventario": {lineas:[…],
-   local:[…]}; el formato anterior {almacenes} se lee como almacenes de línea). */
+   En Ajustes se elige qué almacenes son bancos (de línea) y cuáles son el almacén local (sl_config "inventario": {lineas:[…],
+   local:[…]}; el formato anterior {almacenes} se lee como bancos). */
 const sqlEscritorio=()=>window.slEscritorio?.sql||null;
 const woBaan=wo=>wo?S.baan?.["wo__"+safeId(normWO(wo))]||null:null;
 const porCorrer=w=>Math.max(0,(Number(w.qrdr)||0)-(Number(w.qdlv)||0));
@@ -76,7 +76,7 @@ function materialDelPlan(){
         if(at>hz) return; if(at<now&&p.fecha!==surtFecha) return; // de otro día no sabemos si ya se surtió
         const r=req[it.np]=req[it.np]||{np:it.np,desc:it.desc||"",req:0,lineas:new Set()}; r.req+=t.qty; r.lineas.add(p.linea); }); });
   }));
-  // Dos escenarios: lo que ya está en los almacenes de línea, y lo que hay que traer del almacén local si no alcanza.
+  // Dos escenarios: lo que ya está en los bancos, y lo que hay que traer del almacén local si no alcanza.
   const inv=S.baan?.inventario, aL=almacenesLinea(), aLoc=almacenesLocal(), alms=[...aL,...aLoc];
   const suma=(x,ws)=>ws.reduce((n,w)=>n+(Number(x[w])||0),0);
   const filas=Object.values(req).map(r=>{ const x=inv?.items?.[r.np]||{}, req_=Math.ceil(r.req);
@@ -92,14 +92,14 @@ function materialPanel(){
   const m=materialDelPlan(), esc_=sqlEscritorio()&&can.editPlan();
   if(!m.inv&&!esc_) return "";
   const viejo=m.inv&&Date.now()-m.inv.actualizado>2*3600000;
-  return `<div class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>Material para el plan</h3><span class="muted small">Surtidos pendientes hasta ${esc(fmtT(m.horizonte))} (fin del turno siguiente) contra el inventario de BAAN en nuestros almacenes</span></div>
+  return `<div class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>Material para el plan</h3><span class="muted small">Surtidos pendientes hasta ${esc(fmtT(m.horizonte))} (fin del turno siguiente) contra el inventario de BAAN en bancos y almacén local</span></div>
     <div class="row">${m.inv?`<span class="small ${viejo?"":"muted"}" ${viejo?'style="color:var(--warn)"':""}>Inventario al ${esc(fmtCuando(m.inv.actualizado))}${viejo?" · desactualizado":""}</span>`:""}${esc_?'<button class="btn" data-baan-actualizar>Actualizar de BAAN</button>':""}</div></div>
     ${!m.inv?`<div class="pb muted">Aún no se ha traído el inventario. Presiona <b>Actualizar de BAAN</b>.</div>`
-    :!m.alms.length?`<div class="pb"><div class="note">Elige en <b>Ajustes → Inventario de BAAN</b> cuáles son los almacenes de línea y el almacén local.</div></div>`
+    :!m.alms.length?`<div class="pb"><div class="note">Elige en <b>Ajustes → Inventario de BAAN</b> cuáles son los bancos y el almacén local.</div></div>`
     :!m.filas.length?`<div class="pb muted">No hay surtidos pendientes en ese periodo.</div>`
-    :`<div class="pb" style="padding-bottom:0">${m.faltantes.length?`<span class="pill p-bad">${m.faltantes.length} NP sin material suficiente</span> `:""}${m.delLocal.length?`<span class="pill p-warn">${m.delLocal.length} NP por traer del almacén local</span> `:""}${!m.faltantes.length&&!m.delLocal.length?'<span class="pill p-ok">Hay material en los almacenes de línea para todo el periodo</span> ':""}
+    :`<div class="pb" style="padding-bottom:0">${m.faltantes.length?`<span class="pill p-bad">${m.faltantes.length} NP sin material suficiente</span> `:""}${m.delLocal.length?`<span class="pill p-warn">${m.delLocal.length} NP por traer del almacén local</span> `:""}${!m.faltantes.length&&!m.delLocal.length?'<span class="pill p-ok">Hay material en los bancos para todo el periodo</span> ':""}
         <span class="muted small">${m.filas.length} NP revisados · línea: ${m.aL.map(esc).join(", ")||"—"} · local: ${m.aLoc.map(esc).join(", ")||"—"}</span></div>
-      ${m.faltantes.length||m.delLocal.length?`<div class="tbl-wrap"><table><thead><tr><th>NP</th><th>Descripción</th><th>Líneas</th><th class="num">Requerido</th><th class="num">Almacenes de línea</th><th class="num">Almacén local</th><th>Qué hacer</th><th class="num" title="Inventario Net en otros almacenes">Otros almacenes</th></tr></thead>
+      ${m.faltantes.length||m.delLocal.length?`<div class="tbl-wrap"><table><thead><tr><th>NP</th><th>Descripción</th><th>Líneas</th><th class="num">Requerido</th><th class="num">Bancos</th><th class="num">Almacén local</th><th>Qué hacer</th><th class="num" title="Inventario Net en otros almacenes">Otros almacenes</th></tr></thead>
       <tbody>${[...m.faltantes,...m.delLocal].slice(0,150).map(f=>`<tr><td class="mono"><b>${esc(f.np)}</b></td><td class="small">${esc(f.desc)}</td><td class="small">${f.lineas.map(esc).join(", ")}</td><td class="num">${fmtN(f.req)}</td><td class="num">${fmtN(f.enLinea)}</td><td class="num">${fmtN(f.enLocal)}</td>
         <td>${f.falta?`<span class="pill p-bad">Faltan ${fmtN(f.falta)}</span>${f.desdeLocal?` <span class="small muted">(traer ${fmtN(f.desdeLocal)} del local)</span>`:""}`:`<span class="pill p-warn">Traer ${fmtN(f.desdeLocal)} del local</span>`}</td><td class="num">${f.otros?fmtN(f.otros):"—"}</td></tr>`).join("")}</tbody></table></div>`:""}`}
   </div>`;
@@ -108,7 +108,7 @@ function avisoMaterial(){
   const m=materialDelPlan(); if(!m.inv||!m.alms.length||(!m.faltantes.length&&!m.delLocal.length)) return "";
   const lista=(l,f)=>l.slice(0,6).map(x=>`<span class="mono">${esc(x.np)}</span> (${f(x)})`).join(", ")+(l.length>6?"…":"");
   return `${m.faltantes.length?`<div class="note" style="margin-bottom:12px;border-color:var(--bad)"><b style="color:var(--bad)">Material insuficiente:</b> ${m.faltantes.length} NP no alcanza${m.faltantes.length>1?"n":""} hasta ${esc(fmtT(m.horizonte))} ni con el almacén local — ${lista(m.faltantes,x=>"faltan "+fmtN(x.falta))}. Detalle en Plan de producción.</div>`:""}
-    ${m.delLocal.length?`<div class="note" style="margin-bottom:16px;border-color:var(--warn)"><b style="color:var(--warn)">Traer del almacén local:</b> ${m.delLocal.length} NP no alcanza${m.delLocal.length>1?"n":""} en los almacenes de línea hasta ${esc(fmtT(m.horizonte))} — ${lista(m.delLocal,x=>fmtN(x.desdeLocal)+" pzs")}.</div>`:""}`;
+    ${m.delLocal.length?`<div class="note" style="margin-bottom:16px;border-color:var(--warn)"><b style="color:var(--warn)">Traer del almacén local:</b> ${m.delLocal.length} NP no alcanza${m.delLocal.length>1?"n":""} en los bancos hasta ${esc(fmtT(m.horizonte))} — ${lista(m.delLocal,x=>fmtN(x.desdeLocal)+" pzs")}.</div>`:""}`;
 }
 function bindBaan(app){
   app.querySelectorAll("[data-baan-actualizar]").forEach(b=>b.onclick=async()=>{ b.disabled=true; b.textContent="Consultando BAAN…";

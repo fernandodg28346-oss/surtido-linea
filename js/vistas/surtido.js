@@ -16,9 +16,12 @@ function viewSurtido(app){
       st.rows.push({p,it,statuses,nxt});
     });
   });
-  const stList=Object.values(stations).sort((a,b)=>(a.linea+a.estacion).localeCompare(b.linea+b.estacion,undefined,{numeric:true}));
-  const atOf=r=>r.nxt&&r.nxt.t.at?r.nxt.t.at.getTime():Infinity;
-  stList.forEach(s=>s.rows.sort((a,b)=>atOf(a)-atOf(b)));
+  // Primero lo próximo a surtir: dentro de cada estación los NP por hora del siguiente surtido, y las estaciones por su
+  // NP más próximo (vencidos arriba). Las estaciones sin pendientes (o en pausa) van al final.
+  const atOf=r=>r.nxt&&r.nxt.t.at?r.nxt.t.at.getTime():r.nxt?Infinity-1:Infinity;
+  const stList=Object.values(stations);
+  stList.forEach(s=>{ s.rows.sort((a,b)=>atOf(a)-atOf(b)); s.prox=s.rows.length?atOf(s.rows[0]):Infinity; });
+  stList.sort((a,b)=>a.prox-b.prox||(a.linea+a.estacion).localeCompare(b.linea+b.estacion,undefined,{numeric:true}));
   const ctlLines=[...new Set(shown.map(p=>p.linea))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const fv=flujoVivo(), prods=shown.map(p=>fv.porProductor[p._id]).filter(Boolean);
   const porMover=prods.reduce((n,r)=>n+r.asign.reduce((m,a)=>m+a.movs.filter(x=>!S.surtidos[x.t.id]).reduce((k,x)=>k+x.qty,0),0),0);

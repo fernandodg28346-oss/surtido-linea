@@ -184,9 +184,18 @@ Un ensamble fijo corre siempre en su línea, sin capturarlo en el plan cada día
 - **En la tabla del plan** aparecen sus turnos de hoy a pasado mañana (y de la fecha elegida) con la marca *Fijo*. **Editar** cambia solo ese turno (p. ej. la cantidad) y **No corre** lo quita (p. ej. un día feriado); **Restaurar** lo vuelve a generar. Dentro del plazo de anticipación esos cambios piden aprobación de Gerencia, como cualquier plan. Los turnos de un fijo no se rolan.
 - **Surtido, Líneas, Layout, flujo, Métricas y Reportes** cuentan sus turnos igual que un plan normal.
 - **Permisos:** quien modifica el plan puede agregar un ensamble fijo cuyo primer turno inicie fuera del plazo de anticipación y cambiar su WO; Gerencia y el administrador lo pueden agregar en cualquier fecha, editar y **Dar de baja**: **Eliminarlo** (si ninguno de sus turnos tiene surtidos), **Retirarlo ahora** (ya no corre ningún turno que no haya empezado; los que ya corrieron conservan sus surtidos) o fijar el **último día que corre**.
-- **Validación:** una línea no puede tener dos ensambles fijos en el mismo turno y día del mismo periodo.
+- **Validación:** una línea no puede tener dos ensambles fijos en el mismo turno y día del mismo periodo, salvo que corra **varios ensambles a la vez** (se marca en *Líneas y estaciones*); en esas líneas cada fijo usa el turno completo a su UPH, sin descontar los demás planes.
 
 Se guarda en `sl_fijos` (la definición). Los turnos generados no se guardan; un turno se guarda en `sl_plan` (con el campo `fijo`) solo cuando alguien lo inicia, lo edita o lo marca como *No corre* (`omitido`).
+
+## Cortos
+
+La pestaña **Cortos** (Planeador, Gerencia, Supervisor y administrador; se puede dar a otros roles en *Permisos por rol*) genera el listado de materiales del plan en el periodo que se elija (fecha y turno de inicio y de fin, hasta 31 días, y opcionalmente una línea) contra el inventario de BAAN:
+
+- **Requerido** de cada plan = cantidad × cantidad por unidad − lo ya surtido a la línea para ese plan. No cuenta subensambles (se producen en otra línea).
+- Los planes se cubren **en orden de arranque**, y cada NP **en cascada**: primero los **bancos**, luego el **almacén local**, luego **otros almacenes**; lo que no alcanza es **corto**.
+- **Por plan:** si cubre o no, cuántas piezas alcanzan con el material disponible y qué NP están en corto. **Por material:** requerido, existencia en bancos, almacén local y otros almacenes, con qué se cubre y cuánto falta.
+- **Descargar Excel** genera las dos hojas (Materiales y Planes).
 
 ## Ajustes al programa de surtido
 
@@ -241,7 +250,7 @@ Queda en `escritorio/dist/`: la carpeta `Surtido de Linea` (abrir `Surtido de Li
 
 - **BOM → Traer de BAAN:** componentes de nivel 1 del ensamble (CHILD, Child_Desc, Quantity), vigentes hoy. Vista previa antes de guardar: NP nuevos, cantidades que cambiaron y NP que ya no están en BAAN (desmarcados; se pueden conservar). La estación y el empaque no vienen de BAAN: se conservan los del BOM actual y se capturan los de NP nuevos.
 - **Plan → WO:** el botón **BAAN** junto a la WO trae el ensamble y propone como cantidad lo que falta por correr (T$QRDR − T$QDLV). En la tabla, cada WO muestra la orden, lo entregado y lo que falta por correr, con aviso si el plan pide más.
-- **Material para el plan:** los surtidos pendientes hasta el fin del turno siguiente (mismo cálculo que Surtido, sin subensambles) contra el inventario *Net* de BAAN. En **Ajustes → Inventario de BAAN** cada almacén se marca como **almacén de línea**, **almacén local** o no cuenta. Primero cuenta lo que hay en los almacenes de línea; si no alcanza, lo que hay en el almacén local (*Traer X del local*); si tampoco alcanza, *Faltan X*. Se muestra en Plan de producción y como aviso en Surtido, con lo que hay en otros almacenes.
+- **Material para el plan:** los surtidos pendientes hasta el fin del turno siguiente (mismo cálculo que Surtido, sin subensambles) contra el inventario *Net* de BAAN. En **Ajustes → Inventario de BAAN** cada almacén se marca como **Banco** (almacén de la línea), **almacén local** o no cuenta. Primero cuenta lo que hay en los bancos; si no alcanza, lo que hay en el almacén local (*Traer X del local*); si tampoco alcanza, *Faltan X*. Se muestra en Plan de producción y como aviso en Surtido, con lo que hay en otros almacenes.
 - **Actualizar de BAAN** (Plan y Ajustes) trae las WO del plan (desde ayer y de los ensambles fijos) y el inventario de los NP de los BOM. En **Ajustes → Conexión a SQL Server** se puede activar que un equipo lo haga solo, cada los minutos que se indiquen (de 5 a 720; 30 por defecto).
 
 Notas: el programa no está firmado, así que Windows puede mostrar «Windows protegió tu PC» (*Más información → Ejecutar de todas formas*); el nombre interno va sin acento porque Supabase rechaza caracteres fuera de ASCII en el User-Agent; «¿Olvidaste tu contraseña?» por correo no funciona en el escritorio (el administrador la restablece desde Usuarios). Si se cambia la versión de supabase-js o de SheetJS en `index.html`, hay que actualizar `escritorio/vendor/`; el script avisa si no las encuentra.
@@ -269,8 +278,9 @@ js/
     bom.js            BOM por ensamble
     lineas.js         Estado de líneas
     layout.js         Layout de planta: plano con el estado de cada estación y su edición
-    surtido.js        Surtido por estación, paros, reconteos e inicio de ensambles
+    surtido.js        Surtido por estación (lo próximo a surtir primero), paros, reconteos e inicio de ensambles
     metricas.js       Métricas: filtros de periodo, Resumen y Reportes
+    cortos.js         Cortos: material del plan en un periodo contra el inventario (banco, almacén local, otros)
     reportes.js       Reportes de la sección Reportes de Métricas (tabla y descarga a Excel o CSV)
     gafetes.js        Usuarios: solicitudes de acceso, gafetes y roles
     ajustes.js        Parámetros de surtido, catálogo de líneas y permisos por rol

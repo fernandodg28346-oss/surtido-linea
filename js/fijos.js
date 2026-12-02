@@ -31,7 +31,8 @@ function fijosEn(fecha){
     if(!fijoCorre(f,fecha,turno)) return;
     const id=idTurnoFijo(f._id,fecha,turno); if(S.plan[id]) return; // ya guardado: se usa ese
     const uph=Number(f.uph)||Number(S.bom[safeId(f.ensamble)]?.uph)||0; if(!uph) return;
-    const libres=Math.max(0,horasTurno(fecha,turno)-horasOcupadas(fecha,turno,f.linea,f._id));
+    // En una línea que corre varios ensambles a la vez, el fijo usa el turno completo; si no, solo las horas libres.
+    const libres=lineaParalela(f.linea)?horasTurno(fecha,turno):Math.max(0,horasTurno(fecha,turno)-horasOcupadas(fecha,turno,f.linea,f._id));
     const cantidad=Math.floor(uph*libres); if(cantidad<=0) return;
     out.push({_id:id,fijo:f._id,virtual:true,fecha,turno,linea:f.linea,ensamble:f.ensamble,wo:f.wo||"",uph,cantidad,horasLibres:libres,creado:f.creado||0});
   }));

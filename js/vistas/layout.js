@@ -308,7 +308,8 @@ function editarCatalogo(){
           <button class="btn" id="ct-plano" style="margin-left:8px">Agregar${pend.length>1?"las":"la"}</button></div>`:""}
         <div class="ct-lista">${list.length?list.map(l=>`<div class="ct-linea">
           <div class="row"><b>${esc(l.nombre)}</b><span class="muted small">${esc(l.descripcion||"")}</span>
-            <label class="small ct-ops" style="margin-left:auto">Operadores por turno <input type="number" min="1" step="1" inputmode="numeric" value="${Number(l.operadores)>0?l.operadores:""}" data-ct-op="${esc(l.nombre)}" aria-label="Operadores por turno en ${esc(l.nombre)}" ${Number(l.operadores)>0?"":'class="falta" placeholder="Falta"'}></label>
+            <label class="small ct-ops" style="margin-left:auto" title="Los ensambles de esta línea corren al mismo tiempo: cada uno usa el turno completo a su UPH"><input type="checkbox" data-ct-par="${esc(l.nombre)}" ${l.paralelo?"checked":""}> Varios ensambles a la vez</label>
+            <label class="small ct-ops">Operadores por turno <input type="number" min="1" step="1" inputmode="numeric" value="${Number(l.operadores)>0?l.operadores:""}" data-ct-op="${esc(l.nombre)}" aria-label="Operadores por turno en ${esc(l.nombre)}" ${Number(l.operadores)>0?"":'class="falta" placeholder="Falta"'}></label>
             <button class="btn danger" data-ct-dl="${esc(l.nombre)}">Quitar línea</button></div>
           <div class="ct-ests">${(l.estaciones||[]).sort((a,b)=>ordenNum(a.nombre,b.nombre)).map(e=>`<span class="ct-est">${esc(e.nombre)}<button type="button" aria-label="Quitar ${esc(e.nombre)}" data-ct-de='${esc(JSON.stringify([l.nombre,e.nombre]))}'>×</button></span>`).join("")||'<span class="muted small">Sin estaciones</span>'}
             <form class="ct-add" data-ct-ae="${esc(l.nombre)}"><input aria-label="Estación nueva en ${esc(l.nombre)}" placeholder="+ Estación" list="ct-sug" autocomplete="off"></form></div>
@@ -327,6 +328,8 @@ function editarCatalogo(){
       if(list.some(l=>l.nombre.toUpperCase()===n)) return toast(`La línea ${n} ya está en el catálogo.`);
       const o=Math.round(Number(ffv("ct-o"))); if(!(o>=1)) return toast("Indica cuántos operadores requiere la línea por turno.");
       if(await guardar([...list,{nombre:n,descripcion:ffv("ct-d"),operadores:o,estaciones:[]}])) toast(`Línea ${n} agregada.`); };
+    root.querySelectorAll("[data-ct-par]").forEach(i=>i.onchange=async()=>{ const l=list.find(x=>x.nombre===i.dataset.ctPar);
+      l.paralelo=i.checked; if(await guardar(list)) toast(`${l.nombre}: ${i.checked?"corre varios ensambles a la vez":"corre un ensamble tras otro"}.`); });
     root.querySelectorAll("[data-ct-op]").forEach(i=>i.onchange=async()=>{ const o=Math.round(Number(i.value)), l=list.find(x=>x.nombre===i.dataset.ctOp);
       if(!(o>=1)){ toast("Los operadores deben ser 1 o más."); return pintar(); }
       l.operadores=o; if(await guardar(list)) toast(`${l.nombre}: ${txtOperadores(o)}.`); });

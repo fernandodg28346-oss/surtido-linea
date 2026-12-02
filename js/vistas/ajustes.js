@@ -28,7 +28,7 @@ function viewAjustes(app){
       <div class="tbl-wrap"><table>
       <thead><tr><th>Línea</th><th>Estaciones</th><th class="num" title="Operadores de surtido requeridos por turno">Operadores</th><th class="num">Planes</th></tr></thead>
       <tbody>${shown.length?shown.map(x=>`<tr><td><b>${esc(x.nombre)}</b>${x.descripcion?`<div class="small muted">${esc(x.descripcion)}</div>`:""}</td>
-        <td>${(x.estaciones||[]).length?[...x.estaciones].sort((a,b)=>ordenNum(a.nombre,b.nombre)).map(e=>`<span class="ct-est" style="padding-right:10px">${esc(e.nombre)}</span>`).join(" "):'<span class="muted small">Sin estaciones</span>'}</td><td class="num">${Number(x.operadores)>0?fmtN(x.operadores):'<span class="pill p-warn">Falta</span>'}</td><td class="num">${enPlan(x.nombre)}</td></tr>`).join("")
+        <td>${(x.estaciones||[]).length?[...x.estaciones].sort((a,b)=>ordenNum(a.nombre,b.nombre)).map(e=>`<span class="ct-est" style="padding-right:10px">${esc(e.nombre)}</span>`).join(" "):'<span class="muted small">Sin estaciones</span>'}</td><td class="num">${x.paralelo?'<span class="pill p-acc" title="Corre varios ensambles a la vez">Varios a la vez</span> ':""}${Number(x.operadores)>0?fmtN(x.operadores):'<span class="pill p-warn">Falta</span>'}</td><td class="num">${enPlan(x.nombre)}</td></tr>`).join("")
         :`<tr><td colspan="4" class="empty">${lineas.length?"Ninguna línea coincide con la búsqueda.":"Aún no hay líneas. Agrégalas en Líneas → Layout → Editar layout. Mientras el catálogo esté vacío, la línea del plan se escribe a mano."}</td></tr>`}</tbody></table></div></div>
   </div>
   ${permisosPanel()}

@@ -40,6 +40,12 @@ async function downloadXlsx(name,aoa){
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),"Datos");
   await saveFile(name,new Uint8Array(XLSX.write(wb,{bookType:"xlsx",type:"array"})),aoa);
 }
+// Excel con varias hojas: {nombre de hoja: filas}.
+async function downloadXlsxHojas(name,hojas){
+  if(!window.XLSX) return toast("No se pudo cargar el generador de Excel.");
+  const wb=XLSX.utils.book_new(); Object.entries(hojas).forEach(([n,aoa])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),n.slice(0,31)));
+  await saveFile(name,new Uint8Array(XLSX.write(wb,{bookType:"xlsx",type:"array"})),Object.values(hojas)[0]);
+}
 // CSV en UTF-8 con BOM para que Excel respete acentos; comas como separador.
 async function downloadCsv(name,aoa){
   const cell=v=>{ const s=v==null?"":String(v); return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
