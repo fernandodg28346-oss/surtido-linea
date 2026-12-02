@@ -33,13 +33,18 @@ function sqlPanel(){
       ${prueba("inventario","Inventario","")}
       ${prueba("wo","WO (BAAN)",`<input id="sq-wo-n" placeholder="WO (opcional)" value="${esc(S.sel.sqlWo||"")}" style="width:160px;text-transform:uppercase">`)}
       <p class="small muted" style="margin:0">Cada prueba trae solo 5 filas. «Copiar resultado» copia las columnas y la muestra para compartirlas.</p>
-      <label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="sq-auto" ${baanAutoActivo()?"checked":""}> Actualizar WO e inventario de BAAN automáticamente cada ${BAAN_AUTO_MIN} min mientras el programa esté abierto en <b>este equipo</b> (actívalo en un solo equipo)</label>
+      <div class="row" style="margin-top:10px;align-items:center"><label class="small"><input type="checkbox" id="sq-auto" ${baanAutoActivo()?"checked":""}> Actualizar WO e inventario de BAAN automáticamente en <b>este equipo</b> cada</label>
+        <input type="number" id="sq-auto-min" min="5" max="720" step="5" value="${baanAutoMin()}" class="w-xs" aria-label="Minutos entre actualizaciones"> <span class="small">min</span>
+        <span class="small muted">Actívalo en un solo equipo.${baanAutoActivo()&&Number(leerLocal("sl_baan_ultimo","0"))?` Última: ${esc(fmtCuando(Number(leerLocal("sl_baan_ultimo","0"))))}.`:""}</span></div>
     </div></div>`;
 }
 function bindSql(app){
   const f=document.getElementById("f-sql"); if(!f) return;
   const auth=document.getElementById("sq-auth");
-  document.getElementById("sq-auto").onchange=e=>{ try{ localStorage.setItem("sl_baan_auto",e.target.checked?"1":"0"); }catch(x){} toast(e.target.checked?"Este equipo actualizará BAAN cada "+BAAN_AUTO_MIN+" min.":"Actualización automática desactivada en este equipo."); };
+  document.getElementById("sq-auto").onchange=e=>{ guardarLocal("sl_baan_auto",e.target.checked?"1":"0"); toast(e.target.checked?`Este equipo actualizará BAAN cada ${baanAutoMin()} min.`:"Actualización automática desactivada en este equipo."); };
+  document.getElementById("sq-auto-min").onchange=e=>{ const n=Math.round(Number(e.target.value));
+    if(!(n>=5&&n<=720)){ e.target.value=baanAutoMin(); return toast("El tiempo debe ser de 5 a 720 minutos."); }
+    guardarLocal("sl_baan_auto_min",String(n)); toast(`Actualización automática cada ${n} min.`); };
   auth.onchange=()=>{ document.getElementById("sq-u-w").hidden=document.getElementById("sq-p-w").hidden=auth.value!=="sql"; };
   f.onsubmit=async e=>{ e.preventDefault();
     const r=await window.slEscritorio.sql.guardar({servidor:ffv("sq-srv"),base:ffv("sq-db"),auth:auth.value,usuario:ffv("sq-u"),password:document.getElementById("sq-p").value,
@@ -58,20 +63,22 @@ function bindSql(app){
     try{ await navigator.clipboard.writeText(txt); toast("Resultado copiado."); }catch(e){ toast("No se pudo copiar."); } });
 }
 
-// Ajustes → Inventario de BAAN: qué almacenes cuentan como nuestros (para la alerta de material). Visible en web y escritorio.
+// Ajustes → Inventario de BAAN: cada almacén es de línea, el almacén local o no cuenta (para revisar el material del plan).
 function inventarioPanel(){
-  const inv=S.baan?.inventario, sel=almacenesNuestros();
+  const inv=S.baan?.inventario, aL=almacenesLinea(), aLoc=almacenesLocal();
   if(!inv&&!hayEscritorio()) return "";
-  const todos=[...new Set([...(inv?.almacenes||[]),...sel])].sort(ordenNum);
-  return `<div class="panel" style="margin-top:16px"><div class="ph"><div><h3>Inventario de BAAN</h3><span class="muted small">Almacenes que cuentan como nuestros al revisar si hay material para el plan</span></div>
+  const todos=[...new Set([...(inv?.almacenes||[]),...aL,...aLoc])].sort(ordenNum);
+  const tipo=w=>aL.includes(w)?"linea":aLoc.includes(w)?"local":"";
+  return `<div class="panel" style="margin-top:16px"><div class="ph"><div><h3>Inventario de BAAN</h3><span class="muted small">Primero cuenta lo que hay en los almacenes de línea; si no alcanza, lo que hay en el almacén local (hay que traerlo)</span></div>
     <div class="row">${inv?`<span class="small muted">Inventario al ${esc(fmtCuando(inv.actualizado))}${inv.consultaAl?` · consulta de BAAN ${esc(inv.consultaAl.replace("T"," ").slice(0,16))}`:""}</span>`:""}${hayEscritorio()?'<button class="btn" data-baan-actualizar>Actualizar de BAAN</button>':""}</div></div>
-    <div class="pb">${todos.length?`<div class="row" style="gap:14px">${todos.map(w=>`<label class="small"><input type="checkbox" data-alm="${esc(w)}" ${sel.includes(w)?"checked":""}> <span class="mono">${esc(w)}</span></label>`).join("")}</div>
-      <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="muted small" style="margin-right:auto">${sel.length} de ${todos.length} almacenes elegidos</span><button class="btn pri" id="alm-guardar">Guardar almacenes</button></div>`
+    <div class="pb">${todos.length?`<div class="alm-lista">${todos.map(w=>`<label class="alm"><span class="mono">${esc(w)}</span><select data-alm="${esc(w)}"><option value="">No cuenta</option><option value="linea" ${tipo(w)==="linea"?"selected":""}>Almacén de línea</option><option value="local" ${tipo(w)==="local"?"selected":""}>Almacén local</option></select></label>`).join("")}</div>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="muted small" style="margin-right:auto">${aL.length} de línea · ${aLoc.length} local · ${todos.length-aL.length-aLoc.length} no cuentan</span><button class="btn pri" id="alm-guardar">Guardar almacenes</button></div>`
       :'<p class="muted" style="margin:0">Aún no se ha traído el inventario. Presiona <b>Actualizar de BAAN</b> (en la versión de escritorio) para ver los almacenes.</p>'}</div></div>`;
 }
 function bindInventario(app){
   bindBaan(app);
   const g=document.getElementById("alm-guardar"); if(!g) return;
-  g.onclick=async()=>{ const almacenes=[...app.querySelectorAll("[data-alm]")].filter(x=>x.checked).map(x=>x.dataset.alm);
-    if(await safeWrite(()=>Store.set("config","inventario",{almacenes}))) toast(`Almacenes guardados: ${almacenes.join(", ")||"ninguno"}.`); };
+  g.onclick=async()=>{ const sel=[...app.querySelectorAll("[data-alm]")];
+    const lineas=sel.filter(x=>x.value==="linea").map(x=>x.dataset.alm), local=sel.filter(x=>x.value==="local").map(x=>x.dataset.alm);
+    if(await safeWrite(()=>Store.set("config","inventario",{lineas,local}))) toast(`Almacenes: línea ${lineas.join(", ")||"ninguno"} · local ${local.join(", ")||"ninguno"}.`); };
 }
