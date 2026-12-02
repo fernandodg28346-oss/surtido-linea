@@ -336,3 +336,15 @@ button.ly-flecha:hover{background:#0f5f8c;color:#fff}
 .alm{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
 .alm select{padding:4px 6px;font-size:13px}
 .fb-op{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;cursor:pointer}
+/* Secciones plegables (Surtido): el título abre y cierra la lista */
+details.plegable>summary{cursor:pointer;list-style:none;user-select:none}
+details.plegable>summary::-webkit-details-marker{display:none}
+details.plegable:not([open])>summary{border-bottom:0}
+details.plegable>summary:hover{background:var(--panel-2)}
+details.plegable>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.pl-tit{display:flex;align-items:center;gap:10px;min-width:0}
+.pl-tit h3{margin:0;display:flex;align-items:center;gap:10px}
+.pl-res{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pl-flecha{width:8px;height:8px;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(-45deg);transition:transform .15s;flex:0 0 auto}
+details.plegable[open]>summary .pl-flecha{transform:rotate(45deg)}
+.stations{align-items:start}

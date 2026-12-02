@@ -278,7 +278,7 @@ js/
     bom.js            BOM por ensamble
     lineas.js         Estado de líneas
     layout.js         Layout de planta: plano con el estado de cada estación y su edición
-    surtido.js        Surtido por estación (lo próximo a surtir primero), paros, reconteos e inicio de ensambles
+    surtido.js        Surtido por estación (lo próximo a surtir primero, secciones plegables), paros, reconteos e inicio de ensambles
     metricas.js       Métricas: filtros de periodo, Resumen y Reportes
     cortos.js         Cortos: material del plan en un periodo contra el inventario (banco, almacén local, otros)
     reportes.js       Reportes de la sección Reportes de Métricas (tabla y descarga a Excel o CSV)
