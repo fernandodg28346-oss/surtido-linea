@@ -263,7 +263,7 @@ function fijosPanel(){
   const terminados=Object.values(S.fijos||{}).length-lista.length;
   if(!lista.length&&!ed) return "";
   const hoyDe=f=>{ const ps=activePlans(hoy).filter(p=>p.fijo===f._id); return ps.length?ps.map(p=>`${esc(p.turno)} <b>${fmtN(p.cantidad)}</b>`).join(" · "):'<span class="muted">No corre hoy</span>'; };
-  return `<div class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>Ensambles fijos</h3><span class="muted small">Corren siempre en su línea: en cada turno elegido se planean UPH × horas libres (descontando los demás planes de la línea), o el turno completo si la línea corre varios ensambles a la vez</span></div>
+  return `<div class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>Ensambles fijos</h3><span class="muted small">Corren siempre en su línea; una línea puede tener varios a la vez. En cada turno elegido se planean UPH × horas libres (descontando los planes normales de la línea), o el turno completo si la línea está marcada «Varios ensambles a la vez»</span></div>
     ${ed?'<button class="btn pri" id="fj-nuevo">Agregar ensamble fijo</button>':""}</div>
     <div class="tbl-wrap"><table><thead><tr><th>Línea</th><th>Ensamble</th><th>WO</th><th class="num">UPH</th><th>Turnos</th><th>Días</th><th>Vigencia</th><th>Hoy (pzs)</th>${ed?"<th></th>":""}</tr></thead>
     <tbody>${lista.length?lista.map(f=>{ const u=Number(f.uph)||Number(S.bom[safeId(f.ensamble)]?.uph)||0; return `<tr>
@@ -328,9 +328,10 @@ function openFijo(f){
     if(!d.dias.length) return err("Elige al menos un día.");
     if(d.hasta&&d.hasta<d.desde) return err("«Hasta» no puede ser antes de «Desde».");
     // Un solo ensamble fijo por línea, turno y día en el mismo periodo.
-    const choca=!lineaParalela(d.linea)&&Object.values(S.fijos||{}).find(x=>x._id!==f?._id&&x.activo!==false&&!fijoTerminado(x)&&x.linea===d.linea&&x.turnos.some(t=>d.turnos.includes(t))&&x.dias.some(y=>d.dias.includes(y))
+    // Una línea puede tener varios ensambles fijos a la vez; solo se bloquea el mismo ensamble repetido en la línea.
+    const choca=Object.values(S.fijos||{}).find(x=>x._id!==f?._id&&x.activo!==false&&!fijoTerminado(x)&&x.linea===d.linea&&x.ensamble===d.ensamble&&x.turnos.some(t=>d.turnos.includes(t))&&x.dias.some(y=>d.dias.includes(y))
       &&x.desde<=(d.hasta||"9999-12-31")&&(x.hasta||"9999-12-31")>=d.desde);
-    if(choca) return err(`La línea ${d.linea} ya tiene el ensamble fijo ${choca.ensamble} en ${choca.turnos.filter(t=>d.turnos.includes(t)).join(", ")} esos días. Si la línea corre varios ensambles a la vez, márcala así en Líneas → Layout → Editar layout → Líneas y estaciones.`);
+    if(choca) return err(`${d.ensamble} ya es ensamble fijo en ${d.linea} en ${choca.turnos.filter(t=>d.turnos.includes(t)).join(", ")} esos días. Edítalo en lugar de agregarlo otra vez.`);
     if(nuevo&&!ap){ const pt=primerTurnoFijo(d,d.desde);
       if(pt&&pt.inicio<new Date(Date.now()+c.anticipacion*3600000)) return err(`El primer turno (${pt.fecha} ${pt.turno}) inicia en menos de ${fmtHoras(c.anticipacion)}. Elige una fecha posterior o pide a Gerencia que lo agregue.`); }
     const id=f?._id||newId();

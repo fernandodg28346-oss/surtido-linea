@@ -15,9 +15,10 @@ const fijoCorre=(f,fecha,turno)=>fijoVigente(f,fecha)&&(f.dias||[]).includes(dia
   &&!(f.retiradoTs&&shiftStart(fecha,turno).getTime()>=f.retiradoTs);
 // Un ensamble fijo ya terminado: pasó su último día, o se retiró y no le queda ningún turno por correr.
 const fijoTerminado=f=>(f.hasta&&f.hasta<today())||(!!f.retiradoTs&&f.retiradoTs<=Date.now());
-// Horas que ocupan en una línea y turno los planes que no son de ese ensamble fijo.
-function horasOcupadas(fecha,turno,linea,fijoId){
-  return Object.values(S.plan).filter(p=>p.fecha===fecha&&p.turno===turno&&p.linea===linea&&p.fijo!==fijoId&&!p.omitido&&p.pendiente?.tipo!=="alta")
+// Horas que ocupan en una línea y turno los planes normales. Los ensambles fijos de una misma línea corren a la vez,
+// así que no se descuentan entre ellos.
+function horasOcupadas(fecha,turno,linea){
+  return Object.values(S.plan).filter(p=>p.fecha===fecha&&p.turno===turno&&p.linea===linea&&!p.fijo&&!p.omitido&&p.pendiente?.tipo!=="alta")
     .reduce((h,p)=>{ const u=planUph(p); return h+(u?(Number(p.cantidad)||0)/u:0); },0);
 }
 let _fijos={llave:null,porFecha:{}};
@@ -32,7 +33,7 @@ function fijosEn(fecha){
     const id=idTurnoFijo(f._id,fecha,turno); if(S.plan[id]) return; // ya guardado: se usa ese
     const uph=Number(f.uph)||Number(S.bom[safeId(f.ensamble)]?.uph)||0; if(!uph) return;
     // En una línea que corre varios ensambles a la vez, el fijo usa el turno completo; si no, solo las horas libres.
-    const libres=lineaParalela(f.linea)?horasTurno(fecha,turno):Math.max(0,horasTurno(fecha,turno)-horasOcupadas(fecha,turno,f.linea,f._id));
+    const libres=lineaParalela(f.linea)?horasTurno(fecha,turno):Math.max(0,horasTurno(fecha,turno)-horasOcupadas(fecha,turno,f.linea));
     const cantidad=Math.floor(uph*libres); if(cantidad<=0) return;
     out.push({_id:id,fijo:f._id,virtual:true,fecha,turno,linea:f.linea,ensamble:f.ensamble,wo:f.wo||"",uph,cantidad,horasLibres:libres,creado:f.creado||0});
   }));
