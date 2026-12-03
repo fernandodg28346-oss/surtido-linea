@@ -33,9 +33,13 @@ function viewUpl(app){
   const todos=UPL.datos||[], estatusHay=[...new Set(todos.map(x=>x.estatus))].sort((a,b)=>Object.values(UPL_ESTATUS).indexOf(a)-Object.values(UPL_ESTATUS).indexOf(b));
   const elegidos=uplLocal("sl_upl_estatus",null), sel=elegidos?estatusHay.filter(e=>elegidos.includes(e)):estatusHay;
   const f=S.sel.upl=S.sel.upl||{linea:"",q:""};
+  // Almacén de origen y de destino: selección múltiple. Se guardan los desmarcados: un almacén nuevo aparece incluido.
+  const whDe=[...new Set(todos.map(x=>x.de).filter(Boolean))].sort(ordenNum), whA=[...new Set(todos.map(x=>x.a).filter(Boolean))].sort(ordenNum);
+  const noDe=uplLocal("sl_upl_no_de",[]), noA=uplLocal("sl_upl_no_a",[]);
+  const selDe=whDe.filter(w=>!noDe.includes(w)), selA=whA.filter(w=>!noA.includes(w));
   const lineas=[...new Set(todos.map(x=>x.linea).filter(Boolean))].sort(ordenNum);
   const q=f.q.trim().toUpperCase();
-  const vis=todos.filter(x=>sel.includes(x.estatus)&&(!f.linea||x.linea===f.linea)&&(!q||x.upl.toUpperCase().includes(q)||x.item.toUpperCase().includes(q)))
+  const vis=todos.filter(x=>sel.includes(x.estatus)&&(!x.de||selDe.includes(x.de))&&(!x.a||selA.includes(x.a))&&(!f.linea||x.linea===f.linea)&&(!q||x.upl.toUpperCase().includes(q)||x.item.toUpperCase().includes(q)))
     .map(x=>Object.assign(x,{color:colorUpl(x.min,sem)})).sort((a,b)=>b.min-a.min);
   const cuenta=k=>vis.filter(x=>x.color===k).length, viejo=vis[0];
   const grupo=(clave,orden)=>{ const g={}; vis.forEach(x=>{ const k=clave(x); const o=g[k]=g[k]||{label:k,verde:0,amarillo:0,rojo:0}; o[x.color]++; }); return Object.values(g).sort(orden); };
@@ -53,6 +57,8 @@ function viewUpl(app){
   <div class="filters">
     <div class="fld" style="flex:1 1 100%"><label>Estatus</label><div class="upl-chips">${estatusHay.map(e=>`<label class="upl-chip ${sel.includes(e)?"on":""}"><input type="checkbox" data-upl-est="${esc(e)}" ${sel.includes(e)?"checked":""}> ${esc(e)} <b>${todos.filter(x=>x.estatus===e).length}</b></label>`).join("")||'<span class="muted small">—</span>'}
       ${estatusHay.length?`<button class="btn ghost" id="upl-est-todos">Todos</button><button class="btn ghost" id="upl-est-ninguno">Ninguno</button>`:""}</div></div>
+    ${chipsUpl("WH inicial (origen)","de",whDe,selDe,w=>todos.filter(x=>x.de===w).length)}
+    ${chipsUpl("WH destino","a",whA,selA,w=>todos.filter(x=>x.a===w).length)}
     <div class="fld"><label for="upl-l">Línea</label><select id="upl-l"><option value="">Todas</option>${lineas.map(l=>`<option ${l===f.linea?"selected":""}>${esc(l)}</option>`).join("")}</select></div>
     <div class="fld"><label for="upl-q">Buscar UPL o item</label><input id="upl-q" value="${esc(f.q)}" autocomplete="off"></div>
     <div class="fld"><label>Semáforo (horas)</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input type="number" min="0" step="0.5" id="upl-am" value="${sem.amarillo}" class="w-xs" title="Amarillo desde"><input type="number" min="0" step="0.5" id="upl-ro" value="${sem.rojo}" class="w-xs" title="Rojo desde"></div></div>
@@ -87,6 +93,11 @@ function viewUpl(app){
   on("upl-est-todos","onclick",()=>{ uplGuardar("sl_upl_estatus",estatusHay); render(); });
   on("upl-est-ninguno","onclick",()=>{ uplGuardar("sl_upl_estatus",[]); render(); });
   on("upl-l","onchange",e=>{ f.linea=e.target.value; render(); });
+  // Filtros de almacén de origen y destino.
+  [["de",whDe],["a",whA]].forEach(([k,lista])=>{
+    app.querySelectorAll(`[data-upl-${k}]`).forEach(c=>c.onchange=()=>{ uplGuardar("sl_upl_no_"+k,[...app.querySelectorAll(`[data-upl-${k}]`)].filter(x=>!x.checked).map(x=>x.getAttribute("data-upl-"+k))); render(); });
+    on(`upl-${k}-todos`,"onclick",()=>{ uplGuardar("sl_upl_no_"+k,[]); render(); });
+    on(`upl-${k}-ninguno`,"onclick",()=>{ uplGuardar("sl_upl_no_"+k,lista); render(); }); });
   const qi=document.getElementById("upl-q"); if(qi) qi.oninput=()=>{ f.q=qi.value; const pos=qi.selectionStart; render(); const n=document.getElementById("upl-q"); n.focus(); n.setSelectionRange(pos,pos); };
   const semCambio=()=>{ const a=Number(ffv("upl-am")), r=Number(ffv("upl-ro")); if(!(a>=0&&r>a)) return toast("El rojo debe ser mayor que el amarillo."); uplGuardar("sl_upl_semaforo",{amarillo:a,rojo:r}); render(); };
   on("upl-am","onchange",semCambio); on("upl-ro","onchange",semCambio);
@@ -101,3 +112,9 @@ setInterval(()=>{
   const falta=UPL.ultimo+intervalo*60000-Date.now();
   if(falta<=0) cargarUpl(); else if(el) el.textContent="Próxima en "+mmss(falta);
 },1000);
+
+// Filtro de selección múltiple (casillas) para almacenes, con Todos / Ninguno y el conteo de UPL de cada uno.
+function chipsUpl(titulo,k,lista,sel,cuenta){
+  return `<div class="fld" style="flex:1 1 100%"><label>${titulo} <span class="muted">(${sel.length} de ${lista.length})</span></label><div class="upl-chips">${lista.map(w=>`<label class="upl-chip ${sel.includes(w)?"on":""}"><input type="checkbox" data-upl-${k}="${esc(w)}" ${sel.includes(w)?"checked":""}> <span class="mono">${esc(w)}</span> <b>${cuenta(w)}</b></label>`).join("")||'<span class="muted small">—</span>'}
+    ${lista.length?`<button class="btn ghost" id="upl-${k}-todos">Todos</button><button class="btn ghost" id="upl-${k}-ninguno">Ninguno</button>`:""}</div></div>`;
+}
