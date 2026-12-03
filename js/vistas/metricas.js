@@ -73,7 +73,7 @@ function viewMetricas(app){
   Object.values(src.eventos).forEach(e=>{(evDia[e.fecha]=evDia[e.fecha]||{})[e._id]=e;});
   const trips=dias.flatMap(f=>dayTrips(f,porDia[f]||{},evDia[f]||{},now)).filter(okF);
   const recs=Object.values(src.surtidos).filter(r=>dias.includes(r.fecha)&&okF(r)).sort((a,b)=>b.ts-a.ts);
-  const evs=Object.values(src.eventos).filter(e=>dias.includes(e.fecha)&&(!M.linea||e.linea===M.linea)&&(!S.sel.turno||e.tipo==="paro"||planPorId(e.planId)?.turno===S.sel.turno)).sort((a,b)=>(b.ts||b.inicio)-(a.ts||a.inicio));
+  const evs=Object.values(src.eventos).filter(e=>(e.tipo==="paro"||e.tipo==="reconteo")&&dias.includes(e.fecha)&&(!M.linea||e.linea===M.linea)&&(!S.sel.turno||e.tipo==="paro"||planPorId(e.planId)?.turno===S.sel.turno)).sort((a,b)=>(b.ts||b.inicio)-(a.ts||a.inicio));
   const n={ok:0,late:0,miss:0,sched:0}; trips.forEach(t=>{ if(t.estado in n) n[t.estado]++; else if(t.estado==="stop") n.sched++; });
   const tocaban=n.ok+n.late+n.miss, pct=(a,b)=>b?Math.round(a/b*100):0;
   const delays=trips.filter(t=>t.retraso!=null).map(t=>t.retraso), avgDelay=delays.length?delays.reduce((a,b)=>a+b,0)/delays.length:0;

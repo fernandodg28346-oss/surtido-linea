@@ -348,3 +348,15 @@ details.plegable>summary:focus-visible{outline:2px solid var(--accent);outline-o
 .pl-flecha{width:8px;height:8px;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(-45deg);transition:transform .15s;flex:0 0 auto}
 details.plegable[open]>summary .pl-flecha{transform:rotate(45deg)}
 .stations{align-items:start}
+/* Rutas de material (layout) */
+.ly-flecha.ruta{color:#b45309;border-color:#b45309}
+button.ly-flecha.ruta:hover{background:#b45309;color:#fff}
+.ly-flecha.ruta.vencida{background:#b45309;color:#fff}
+.er-ens{display:flex;justify-content:space-between;width:100%;text-align:left}
+.ru-pasos{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.ru-paso{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.ru-n{width:26px;height:26px;border-radius:50%;background:#b45309;color:#fff;display:grid;place-items:center;font-weight:700;align-self:center}
+.ru-acc{display:flex;gap:2px;margin-left:auto}
+.ru-transito{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 0 12px}
+.ru-t{font-size:12px;border:1px solid var(--line);border-radius:12px;padding:2px 8px;background:var(--panel-2)}
+.ru-t b:first-child{color:#b45309}

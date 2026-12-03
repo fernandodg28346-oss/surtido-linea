@@ -43,6 +43,8 @@ function viewSurtido(app){
   const fv=flujoVivo(), prods=shown.map(p=>fv.porProductor[p._id]).filter(Boolean);
   const porMover=prods.reduce((n,r)=>n+r.asign.reduce((m,a)=>m+a.movs.filter(x=>!S.surtidos[x.t.id]).reduce((k,x)=>k+x.qty,0),0),0);
   const alAlmacen=prods.reduce((n,r)=>n+r.excedente,0);
+  // Rutas de material de los planes mostrados.
+  const ids=new Set(shown.map(p=>p._id)), mvs=movimientosDelDia(S.sel.fecha,S.sel.turno,S.sel.linea,now).filter(v=>ids.has(v.p._id));
   app.innerHTML=`
   <div class="view-head"><div><h2>Surtido de línea</h2><p>NP a surtir por estación según el plan. Punto de reorden al ${c.pct}% de la capacidad de la estación; cada surtido repone el ${100-c.pct}%. ${can.confirm()?"Confirma cada surtido con tu gafete y el de quien recibe.":""}</p></div></div>
   <div class="filters">
@@ -60,9 +62,10 @@ function viewSurtido(app){
   ${avisoMaterial()}
   ${errors.length?`<div class="note" style="margin-bottom:16px;border-color:var(--bad);color:var(--bad)">${[...new Set(errors)].map(esc).join(" · ")}. Corrígelo en BOM o Plan.</div>`:""}
   ${prods.length?`<div class="note flujo-aviso" style="margin-bottom:16px">${porMover?`Deberás mover <b>${fmtN(porMover)} pzs</b> de producto terminado a la siguiente estación.`:"Sin movimientos pendientes de producto terminado."}${alAlmacen?` <b>${fmtN(alAlmacen)} pzs</b> no tienen consumo en las siguientes estaciones: envíalas al almacén.`:""}</div>`:""}
-  ${stList.length||prods.length||ctlLines.length?`<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn ghost" id="sec-abrir">Abrir todas</button><button class="btn ghost" id="sec-cerrar">Cerrar todas</button></div>`:""}
+  ${stList.length||prods.length||ctlLines.length||mvs.length?`<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn ghost" id="sec-abrir">Abrir todas</button><button class="btn ghost" id="sec-cerrar">Cerrar todas</button></div>`:""}
   ${prods.length?plegable("producto","","<h3>Producto terminado</h3>",porMover?`<span class="pill p-acc">Mover ${fmtN(porMover)} pzs</span>`:'<span class="muted small">Sin movimientos pendientes</span>',
     `<p class="muted small" style="margin:8px 16px 0">Se mueve directo a la estación que lo consume, al llegar a su punto de reorden.</p>${prods.map(r=>flujoProd(r,now)).join("")}`,'style="margin-bottom:16px"'):""}
+  ${mvs.length?panelMovimientos(mvs):""}
   ${ctlLines.length?(()=>{ const det=ctlLines.filter(l=>activeStop(S.sel.fecha,l)).length, esp=shown.filter(p=>!planStart(p)).length;
     return plegable("control","","<h3>Control de línea</h3>",`<span class="muted small">${ctlLines.length} línea${ctlLines.length>1?"s":""}</span>${det?`<span class="pill p-warn">${det} detenida${det>1?"s":""}</span>`:""}${esp?`<span class="pill p-idle">${esp} esperando arranque</span>`:""}`,
       `<p class="muted small" style="margin:8px 16px 0">Paros y arranques recorren el programa de surtido.</p>${ctlLines.map(l=>lineCtl(l,shown.filter(p=>p.linea===l),now)).join("")}`,'style="margin-bottom:16px"'); })():""}
@@ -85,6 +88,9 @@ function viewSurtido(app){
     openRecount(p,computeItems(p).items.find(x=>x.estacion===est&&x.np===np));
   });
   bindLineOps(app);
+  app.querySelectorAll("[data-mov]").forEach(b=>b.onclick=()=>{ const [pid,i,k]=JSON.parse(b.dataset.mov);
+    const v=movimientosDelDia(S.sel.fecha,"","",Date.now()).find(x=>x.p._id===pid), seg=v?.segs[i], m=seg?.movs.find(x=>x.k===k); if(!m||m.hecho) return;
+    confirmBox(`¿Confirmar que se movieron ${fmtN(m.qty)} pzs de ${v.p.ensamble} de ${nombrePaso(seg.a)} a ${nombrePaso(seg.b)}?`,"Confirmar",()=>confirmarMovimiento(v,seg,m)); });
   // Abrir o cerrar una sección: se recuerda en este equipo.
   app.querySelectorAll("details[data-sec]").forEach(d=>d.addEventListener("toggle",()=>{ d.open?abiertas().add(d.dataset.sec):abiertas().delete(d.dataset.sec); guardarAbiertas(); }));
   const todas=abrir=>{ app.querySelectorAll("details[data-sec]").forEach(d=>{ d.open=abrir; abrir?abiertas().add(d.dataset.sec):abiertas().delete(d.dataset.sec); }); guardarAbiertas(); };
@@ -266,4 +272,21 @@ function openConfirm(p,it,trip){
     if(ok){ close(); toast(`Surtido registrado: ${it.np} en ${p.linea}/${it.estacion}. Recibió ${r.nombre}.`); }
     else { inp.disabled=false; inp.select(); }
   };
+}
+
+// Movimientos de material por ruta: siguiente movimiento de cada tramo y material en tránsito en cada paso.
+function panelMovimientos(mvs){
+  const segs=mvs.flatMap(v=>v.segs), venc=segs.reduce((n,s)=>n+s.movs.filter(m=>m.estado==="vencido").length,0);
+  const prox=segs.map(s=>s.sig).filter(m=>m&&m.at&&m.estado!=="vencido").sort((a,b)=>a.at-b.at)[0];
+  const puede=can.confirm()||can.ops();
+  const pillMov={vencido:"p-bad",proximo:"p-warn",programado:"p-idle",pausa:"p-warn",espera:"p-idle"}, txtMov={vencido:"Vencido",proximo:"Próximo",programado:"Programado",pausa:"En pausa",espera:"Espera llegada"};
+  const cuerpo=mvs.map(v=>`<div class="flujo-prod">
+    <div class="flujo-cab"><span class="st-id">${esc(v.p.linea)}</span><b class="mono">${esc(v.p.ensamble)}</b><span class="muted">· ${esc(v.p.turno)} · ${fmtN(v.p.cantidad)} pzs</span>${v.espera?'<span class="pill p-idle">Esperando arranque</span>':""}</div>
+    ${v.espera?"":`<div class="ru-transito">${v.transito.map(t=>`<span class="ru-t"><b>${t.i+1}</b> ${esc(nombrePaso(t.paso))}: ${t.fin?`<b>${fmtN(t.entra)}</b> recibidas`:`<b>${fmtN(t.hay)}</b> ${t.i===0?"producidas sin mover":"en tránsito"}`}</span>`).join('<span class="muted">→</span>')}</div>
+    ${v.segs.map(s=>{ const m=s.sig; return `<div class="flujo-dest"><div style="min-width:0">${s.i+1}→${s.i+2} <b>${esc(nombrePaso(s.a))}</b> → <b>${esc(nombrePaso(s.b))}</b> <span class="muted small">${esc(TIPO_PASO[s.b.tipo]||"")}${s.b.destino?" · "+esc(s.b.destino):""}</span>
+        <div class="small muted">${fmtN(s.cont)} pzs por movimiento · movidas ${fmtN(s.movidas)} de ${fmtN(v.p.cantidad)}</div></div>
+      <div class="np-act">${m?`<span class="pill ${pillMov[m.estado]}">${txtMov[m.estado]}</span><span class="mono small">Mover ${fmtN(m.qty)} pzs${m.at?" · "+fmtT(m.at):""}</span>${puede&&m.at&&m.estado!=="espera"?`<button class="btn pri" data-mov='${esc(JSON.stringify([v.p._id,s.i,m.k]))}'>Confirmar movimiento</button>`:""}`:'<span class="pill p-ok">Movido</span>'}</div></div>`; }).join("")}`}
+  </div>`).join("");
+  return plegable("movimientos","","<h3>Movimientos de material</h3>",`<span class="muted small">${mvs.length} ensamble${mvs.length>1?"s":""} con ruta</span>${venc?`<span class="pill p-bad">${venc} vencido${venc>1?"s":""}</span>`:prox?`<span class="pill p-idle">Siguiente ${fmtT(prox.at)}</span>`:""}`,
+    `<p class="muted small" style="margin:8px 16px 0">Según la ruta configurada en el layout: cada movimiento sale al producirse sus piezas (UPH del plan).</p>${cuerpo}`,'style="margin-bottom:16px"');
 }

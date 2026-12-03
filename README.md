@@ -129,6 +129,13 @@ Crear, renombrar o eliminar un mapa y subir su plano se guardan al momento. En e
 
 Se guarda en `sl_config`: `layout` (`mapas`: nombre, tamaño del plano y zonas de cada uno, en fracciones del plano, así que se conservan al cambiar la imagen) y un documento por imagen (`layout_img_<mapa>`; el primer mapa usa `layout_img`). Las imágenes no se leen con el resto de la configuración: solo la del mapa abierto en la pestaña. El formato anterior, de un solo plano, se lee como el mapa *Planta*.
 
+### Rutas de material
+
+En **Editar layout → Rutas** se toca un área y se elige el ensamble que corre ahí hoy (del plan o fijo; también se puede escribir otro). Se configura su **ruta**: el paso 1 es el área donde se produce y cada paso siguiente es otra área del plano, de tipo **Proceso** (el mismo ensamble sigue), **Se consume en otro ensamble** o **Almacén / embarque** (estos dos terminan la ruta). Cada paso lleva las **piezas por movimiento** al siguiente (sin valor, lo de 1 h de producción) y, en pasos de proceso intermedios, el **tiempo** que pasa ahí. Se guarda en `sl_config` `rutas` por ensamble y línea donde se produce.
+
+- **Layout:** *Mostrar ruta de* dibuja la ruta con flechas numeradas, el siguiente movimiento de cada tramo y las piezas listas para moverse.
+- **Surtido → Movimientos de material:** por cada plan con ruta, el material en tránsito en cada paso (producido sin mover, en tránsito, recibido) y el siguiente movimiento de cada tramo: «Mover 50 pzs · 10:30», con **Confirmar movimiento**. Los movimientos salen con el UPH del plan y los paros de su línea; un tramo intermedio espera a que le llegue material. Los movimientos confirmados se guardan en `sl_eventos` (tipo `movimiento`).
+
 ### Flujo entre procesos
 
 El flujo se define en el BOM: si el BOM de un ensamble tiene como NP a otro ensamble, ese **subensamble** se produce en su línea y se consume en la estación del ensamble que lo lleva. El ensamble final (empaque) es el que no es subensamble de ningún otro. Cada ensamble indica en su BOM **Se produce en** (línea y, opcional, estación); si no se captura, se toma la línea donde está planeado.
@@ -268,6 +275,7 @@ js/
   calculo.js          Cálculo del programa de surtido (paros, reconteos, arranque)
   flujo.js            Flujo entre procesos: subensambles, dónde se producen y se consumen
   baan.js             Datos de BAAN: WO, inventario y material para el plan
+  rutas.js            Rutas de material: pasos por área, movimientos programados y material en tránsito
   fijos.js            Ensambles fijos: turnos generados (UPH × horas libres) y búsqueda de planes por id
   sesion.js           Navegación, menú y usuario en sesión
   acceso.js           Inicio de sesión, solicitar acceso, primer ingreso y cambio de contraseña
