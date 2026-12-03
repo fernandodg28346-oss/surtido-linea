@@ -24,7 +24,7 @@ function sqlPanel(){
         <div class="fld" id="sq-u-w" ${c.auth==="sql"?"":"hidden"}><label for="sq-u">Usuario</label><input id="sq-u" value="${esc(c.usuario||"")}" autocomplete="off"></div>
         <div class="fld" id="sq-p-w" ${c.auth==="sql"?"":"hidden"}><label for="sq-p">Contraseña</label><input id="sq-p" type="password" autocomplete="new-password" placeholder="${c.tienePassword?"(guardada)":""}"></div></div>
       <div class="row">${inp("sq-bom","Tabla del BOM",c.bom)}${inp("sq-inv","Procedimiento de inventario",c.inventario)}</div>
-      <div class="row">${inp("sq-lk","Servidor vinculado (BAAN)",c.linked)}${inp("sq-wo","Tabla de WO en BAAN",c.tablaWo)}${inp("sq-wc","Tabla de componentes de la WO",c.tablaComp)}</div>
+      <div class="row">${inp("sq-lk","Servidor vinculado (BAAN)",c.linked)}${inp("sq-wo","Tabla de WO en BAAN",c.tablaWo)}${inp("sq-wc","Tabla de componentes de la WO",c.tablaComp)}${inp("sq-upl","Tabla de UPL",c.tablaUpl)}</div>
       <div class="err" id="sq-err"></div>
       <div class="row" style="justify-content:flex-end"><button class="btn pri">Guardar conexión</button></div></form></div>
     <div class="pb" style="border-top:1px solid var(--line)">
@@ -48,7 +48,7 @@ function bindSql(app){
   auth.onchange=()=>{ document.getElementById("sq-u-w").hidden=document.getElementById("sq-p-w").hidden=auth.value!=="sql"; };
   f.onsubmit=async e=>{ e.preventDefault();
     const r=await window.slEscritorio.sql.guardar({servidor:ffv("sq-srv"),base:ffv("sq-db"),auth:auth.value,usuario:ffv("sq-u"),password:document.getElementById("sq-p").value,
-      bom:ffv("sq-bom"),inventario:ffv("sq-inv"),linked:ffv("sq-lk"),tablaWo:ffv("sq-wo"),tablaComp:ffv("sq-wc")});
+      bom:ffv("sq-bom"),inventario:ffv("sq-inv"),linked:ffv("sq-lk"),tablaWo:ffv("sq-wo"),tablaComp:ffv("sq-wc"),tablaUpl:ffv("sq-upl")});
     if(!r.ok) return document.getElementById("sq-err").textContent=r.error;
     SQLX.cfg=r.config; toast("Conexión guardada en este equipo."); render(); };
   app.querySelectorAll("[data-sql-probar]").forEach(b=>b.onclick=async()=>{ const k=b.dataset.sqlProbar;

@@ -35,7 +35,10 @@ function fijosEn(fecha){
     // En una línea que corre varios ensambles a la vez, el fijo usa el turno completo; si no, solo las horas libres.
     const libres=lineaParalela(f.linea)?horasTurno(fecha,turno):Math.max(0,horasTurno(fecha,turno)-horasOcupadas(fecha,turno,f.linea));
     const cantidad=Math.floor(uph*libres); if(cantidad<=0) return;
-    out.push({_id:id,fijo:f._id,virtual:true,fecha,turno,linea:f.linea,ensamble:f.ensamble,wo:f.wo||"",uph,cantidad,horasLibres:libres,creado:f.creado||0});
+    const p={_id:id,fijo:f._id,virtual:true,fecha,turno,linea:f.linea,ensamble:f.ensamble,wo:f.wo||"",uph,cantidad,horasLibres:libres,creado:f.creado||0};
+    // Fijo cargado por WO: surte los componentes de la WO en lugar del BOM.
+    if(Array.isArray(f.items)&&f.items.length) p.items=f.items;
+    out.push(p);
   }));
   return _fijos.porFecha[fecha]=out;
 }

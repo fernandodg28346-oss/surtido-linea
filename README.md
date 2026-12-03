@@ -197,7 +197,16 @@ Se guarda en `sl_fijos` (la definición). Los turnos generados no se guardan; un
 
 ## Secciones plegables
 
-En **Surtido**, **Plan de producción** y **Cortos** cada sección se abre y se cierra tocando su título; cerrada muestra un resumen (vencidos, faltantes, planes con corto…). **Abrir todas / Cerrar todas** arriba de las secciones. Cada equipo recuerda cómo dejó cada sección. Surtido empieza con todo cerrado; en Plan empiezan abiertos los pendientes de aprobación, *Agregar al plan* y la tabla; en Cortos, *Por plan*.
+En **Surtido**, **Plan de producción**, **Cortos**, **Líneas** (cada línea en Tarjetas) y **UPL monitor** cada sección se abre y se cierra tocando su título; cerrada muestra un resumen (vencidos, faltantes, planes con corto…). **Abrir todas / Cerrar todas** arriba de las secciones. Cada equipo recuerda cómo dejó cada sección. Surtido empieza con todo cerrado; en Plan empiezan abiertos los pendientes de aprobación, *Agregar al plan* y la tabla; en Cortos, *Por plan*.
+
+## UPL monitor
+
+Pestaña **UPL monitor** (versión de escritorio; Planeador, Gerencia, Supervisor y administrador): consulta en BAAN los UPL (tabla de UPL en Ajustes → Conexión a SQL Server) con su línea, item, almacenes de origen y destino, estatus y antigüedad desde su última actualización (calculada en BAAN). Por defecto trae los **activos** (sin *Cancelled* ni *Completed*); *Incluir completados y cancelados* los agrega.
+
+- **Semáforo** por horas sin actualizarse: verde, amarillo desde N h y rojo desde M h (4 y 24 por defecto; se cambian en la pantalla y cada equipo los recuerda).
+- **Filtros:** estatus con selección múltiple (Todos / Ninguno), línea y búsqueda por UPL o item.
+- **Gráficas** por estatus, por línea (las 15 con más UPL) y por antigüedad, apiladas por semáforo; resumen de atrasados, en atención y en tiempo, y el UPL más antiguo.
+- **Temporizador:** *Actualizar cada* 1, 2, 5, 10, 15 o 30 min (o apagado), con cuenta regresiva y *Actualizar ahora*. Solo consulta mientras la pantalla está abierta. Los datos no se guardan en la base.
 
 ## Cortos
 
@@ -260,6 +269,7 @@ Queda en `escritorio/dist/`: la carpeta `Surtido de Linea` (abrir `Surtido de Li
 **Datos de BAAN (escritorio):** con la conexión configurada, el programa de escritorio trae datos de solo lectura y los guarda en `sl_baan`, así la web y los demás equipos también los ven:
 
 - **BOM → Traer de BAAN:** componentes de nivel 1 del ensamble (CHILD, Child_Desc, Quantity), vigentes hoy. Vista previa antes de guardar: NP nuevos, cantidades que cambiaron y NP que ya no están en BAAN (desmarcados; se pueden conservar). La estación y el empaque no vienen de BAAN: se conservan los del BOM actual y se capturan los de NP nuevos.
+- **Ensambles fijos por WO:** en *Agregar / Editar ensamble fijo*, **Cargar WO** trae el ensamble y los componentes de la WO con su estación y máximo (misma ventana del plan por WO); cada turno del fijo surte esos componentes en lugar del BOM (*Usar el BOM* lo regresa al BOM).
 - **Plan por WO (Cargar WO):** con fecha, turno y línea elegidos, el planner escribe la WO y la app trae de BAAN el ensamble (HEADER_ITEM), la orden y lo construido, y cada componente con su cantidad requerida para toda la orden (T$QUNE, tabla de componentes de la WO). Por unidad = requerida ÷ orden; **falta surtir** = requerida − construido × por unidad (con otra cantidad a planear, cantidad × por unidad). Se asigna a cada componente su **estación** y su **máximo en estación** (capacidad: cada surtido llena hasta ahí y se repone en el punto de reorden); se recuerdan en el BOM del ensamble para la próxima WO. Al postear, el plan guarda sus componentes y Surtido surte esos componentes (no el BOM). En la tabla, cada WO muestra la orden, lo construido y lo que falta por correr, con aviso si el plan pide más.
 - **Material para el plan:** los surtidos pendientes hasta el fin del turno siguiente (mismo cálculo que Surtido, sin subensambles) contra el inventario *Net* de BAAN. En **Ajustes → Inventario de BAAN** cada almacén se marca como **Banco** (almacén de la línea), **almacén local** o no cuenta. Primero cuenta lo que hay en los bancos; si no alcanza, lo que hay en el almacén local (*Traer X del local*); si tampoco alcanza, *Faltan X*. Se muestra en Plan de producción y como aviso en Surtido, con lo que hay en otros almacenes.
 - **Actualizar de BAAN** (Plan y Ajustes) trae las WO del plan (desde ayer y de los ensambles fijos) y el inventario de los NP de los BOM. En **Ajustes → Conexión a SQL Server** se puede activar que un equipo lo haga solo, cada los minutos que se indiquen (de 5 a 720; 30 por defecto).
@@ -293,6 +303,7 @@ js/
     surtido.js        Surtido por estación (lo próximo a surtir primero, secciones plegables), paros, reconteos e inicio de ensambles
     metricas.js       Métricas: filtros de periodo, Resumen y Reportes
     cortos.js         Cortos: material del plan en un periodo contra el inventario (banco, almacén local, otros)
+    upl.js            UPL monitor: UPL de BAAN con semáforo, gráficas, filtros y actualización automática
     reportes.js       Reportes de la sección Reportes de Métricas (tabla y descarga a Excel o CSV)
     gafetes.js        Usuarios: solicitudes de acceso, gafetes y roles
     ajustes.js        Parámetros de surtido, catálogo de líneas y permisos por rol

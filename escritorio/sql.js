@@ -17,7 +17,7 @@ function predeterminados() {
 function leerCfg() {
   let c = {};
   try { c = JSON.parse(fs.readFileSync(archivoCfg(), "utf8")); } catch {}
-  return Object.assign({ servidor: "", base: "", auth: "windows", usuario: "", bom: "", inventario: "", linked: "", tablaWo: "", tablaComp: "" }, predeterminados(), c);
+  return Object.assign({ servidor: "", base: "", auth: "windows", usuario: "", bom: "", inventario: "", linked: "", tablaWo: "", tablaComp: "", tablaUpl: "" }, predeterminados(), c);
 }
 function cfgPublica() {
   const c = leerCfg(); const out = Object.assign({}, c, { tienePassword: !!c.password }); delete out.password; return out;
@@ -30,7 +30,7 @@ const reWo = /^[A-Za-z0-9-]{3,20}$/;
 function validarCfg(c) {
   if (!reServidor.test(c.servidor || "")) return "Servidor inválido.";
   if (c.base && !reServidor.test(c.base)) return "Base inválida.";
-  for (const k of ["bom", "inventario", "linked", "tablaWo", "tablaComp"]) {
+  for (const k of ["bom", "inventario", "linked", "tablaWo", "tablaComp", "tablaUpl"]) {
     const v = c[k] || ""; if (v && (!reObjeto.test(v) || v.includes("--"))) return `Nombre inválido en ${k}.`;
   }
   if (c.auth === "sql" && !c.usuario) return "Captura el usuario de SQL.";
@@ -197,6 +197,16 @@ async function consultaWoComp(c, wo) {
   const r = await ejecutar(c, `SELECT * FROM OPENQUERY(${c.linked}, '${interna}')`, {}, 3000, 180);
   return r.ok ? { ok: true, filas: aObjetos(r), usuario: r.usuario, ms: r.ms } : r;
 }
+// UPL (monitor): cada UPL con su línea, item, almacenes, estatus (código) y antigüedad en minutos desde su última
+// actualización (calculada en BAAN con SYSDATE). Por defecto solo los activos (sin Cancelled 30 ni Completed 60).
+async function consultaUpl(c, op) {
+  if (!c.linked || !c.tablaUpl) return { ok: false, error: "Falta configurar el servidor vinculado y la tabla de UPL (Ajustes → Conexión a SQL Server)." };
+  const donde = op && op.todos ? "" : " WHERE T$UPLS NOT IN (30, 60)";
+  const interna = `SELECT T$PLIS AS UPL_ID, T$PLINE AS LINEA, T$ITEM AS ITEM, T$LUTM AS LAST_UPDATE_DATE, ROUND((SYSDATE - T$LUTM) * 24 * 60) AS AGING_MINUTOS,`
+    + ` T$UPLS AS STATUS, T$SFCO AS WH_FROM, T$STCO AS WH_TO FROM ${c.tablaUpl}${donde} ORDER BY AGING_MINUTOS DESC`;
+  const r = await ejecutar(c, `SELECT * FROM OPENQUERY(${c.linked}, '${interna}')`, {}, 20000, 180);
+  return r.ok ? { ok: true, filas: aObjetos(r), hayMas: r.hayMas, usuario: r.usuario, ms: r.ms } : r;
+}
 async function consultaInventario(c, nps) {
   if (!c.inventario) return { ok: false, error: "Falta configurar el procedimiento de inventario." };
   const lista = [...new Set((nps || []).map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 20000);
@@ -216,7 +226,7 @@ function registrar(log) {
       servidor: String(nueva.servidor || "").trim(), base: String(nueva.base || "").trim(),
       auth: nueva.auth === "sql" ? "sql" : "windows", usuario: String(nueva.usuario || "").trim(),
       bom: String(nueva.bom || "").trim(), inventario: String(nueva.inventario || "").trim(),
-      linked: String(nueva.linked || "").trim(), tablaWo: String(nueva.tablaWo || "").trim(), tablaComp: String(nueva.tablaComp || "").trim(),
+      linked: String(nueva.linked || "").trim(), tablaWo: String(nueva.tablaWo || "").trim(), tablaComp: String(nueva.tablaComp || "").trim(), tablaUpl: String(nueva.tablaUpl || "").trim(),
     });
     if (nueva.password) sig.password = cifrar(String(nueva.password));
     if (sig.auth === "windows") { delete sig.password; }
@@ -235,6 +245,7 @@ function registrar(log) {
   trabajo("sql:wo", consultaWo);
   trabajo("sql:inventario", consultaInventario);
   trabajo("sql:woComp", consultaWoComp);
+  trabajo("sql:upl", consultaUpl);
   ipcMain.handle("sql:probar", async (e, cual, p) => {
     const c = leerCfg(); const err = validarCfg(c); if (err) return { ok: false, error: err };
     const q = consultaPrueba(cual, c, p || {}); if (q.error) return { ok: false, error: q.error };

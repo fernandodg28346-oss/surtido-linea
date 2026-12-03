@@ -48,10 +48,7 @@ function viewLineas(app){
     <div><div class="lbl">Falta resurtir</div><div class="v ${falt?"bad":""}">${falt}</div></div>
     <div><div class="lbl">Surtidos vencidos</div><div class="v ${pendNP?"bad":""}">${pendNP}</div></div>
   </div>
-  ${lines.length?`<div class="lines">${lines.map(l=>`
-    <section class="panel line-card st-${l.state}">
-      <div class="lc-head"><div><div class="lc-name">${esc(l.linea)}</div><div class="small muted">${[...l.ens].map(esc).join(", ")} · ${[...l.turnos].join(", ")}</div>${operadoresDe(l.linea)?`<div class="small lc-ops" title="Personal de surtido que requiere la línea en cada turno">Requiere ${txtOperadores(operadoresDe(l.linea))}</div>`:""}</div>
-        <div class="lc-pct num">${l.state==="err"||l.state==="wait"?"—":l.pct+"%"}</div></div>
+  ${lines.length?`${botonesSecciones()}<div class="lines">${lines.map(l=>plegable("lin-"+safeId(l.linea),"line-card st-"+l.state,`<div><div class="lc-name">${esc(l.linea)}</div><div class="small muted">${[...l.ens].map(esc).join(", ")} · ${[...l.turnos].join(", ")}</div>${operadoresDe(l.linea)?`<div class="small lc-ops" title="Personal de surtido que requiere la línea en cada turno">Requiere ${txtOperadores(operadoresDe(l.linea))}</div>`:""}</div>`,`${resumenLinea(l)}<div class="lc-pct num">${l.state==="err"||l.state==="wait"?"—":l.pct+"%"}</div>`,`
       <div class="lc-body">
         ${pill[l.state]}
         ${l.paro?`<div class="small" style="color:var(--warn)">Detenida desde ${fmtT(new Date(l.paro.inicio))} (${ago((now-l.paro.inicio)/60000)})${l.paro.motivo?" · "+esc(l.paro.motivo):""}. Los surtidos siguientes están en pausa.</div>`:""}
@@ -63,12 +60,19 @@ function viewLineas(app){
         ${l.err.length?`<div class="small" style="color:var(--bad)">${[...new Set(l.err)].map(esc).join(" · ")}</div>`:""}
         <div class="row"><button class="btn ${l.state==="due"?"pri":""}" data-go-line="${esc(l.linea)}">Ver surtido de ${esc(l.linea)}</button>${can.ops()?stopBtn(S.sel.fecha,l.linea):""}</div>
       </div>
-    </section>`).join("")}</div>`
+    `)).join("")}</div>`
   :`<div class="panel empty">No hay plan para ${esc(S.sel.fecha)}${S.sel.turno?" turno "+esc(S.sel.turno):""}. ${can.editPlan()?"Cárgalo en la pestaña Plan de producción.":"Pide al planeador que cargue el plan."}</div>`}`;
   bindVistaLineas(app);
+  bindPlegables(app);
   document.getElementById("l-fecha").onchange=e=>{S.sel.fecha=e.target.value;render();};
   document.getElementById("l-turno").onchange=e=>{S.sel.turno=e.target.value;render();};
   app.querySelectorAll("[data-go-line]").forEach(b=>b.onclick=()=>{S.sel.linea=b.dataset.goLine; S.view="surtido"; render();});
   bindLineOps(app);
 }
 const ago=m=>m<60?Math.max(1,Math.round(m))+" min":Math.floor(m/60)+" h "+String(Math.round(m%60)).padStart(2,"0")+" min";
+
+// Resumen de una línea para su encabezado plegable: estado y surtidos vencidos.
+function resumenLinea(l){
+  const venc=l.pend.length, txt={due:"Falta resurtir",soon:"Surtido próximo",ok:"Al 100%",stop:"Detenida",wait:"Esperando arranque",err:"Falta BOM o UPH",none:"Sin plan"}, cls={due:"p-bad",soon:"p-warn",ok:"p-ok",stop:"p-warn",wait:"p-idle",err:"p-bad",none:"p-idle"};
+  return `${l.paro?'<span class="pill p-warn">Detenida</span>':`<span class="pill ${cls[l.state]||"p-idle"}">${txt[l.state]||l.state}</span>`}${venc?`<span class="pill p-bad">${venc} vencido${venc>1?"s":""}</span>`:""}`;
+}
