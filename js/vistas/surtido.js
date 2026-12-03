@@ -43,7 +43,7 @@ function viewSurtido(app){
   <div class="view-head"><div><h2>Surtido de línea</h2><p>NP a surtir por estación según el plan. Punto de reorden al ${c.pct}% de la capacidad de la estación; cada surtido repone el ${100-c.pct}%. ${can.confirm()?"Confirma cada surtido con tu gafete y el de quien recibe.":""}</p></div></div>
   <div class="filters">
     <div class="fld"><label for="s-fecha">Fecha</label><input type="date" id="s-fecha" value="${S.sel.fecha}"></div>
-    <div class="fld"><label for="s-turno">Turno</label><select id="s-turno"><option value="">Todos</option>${Object.keys(c.turnos).map(t=>`<option ${S.sel.turno===t?"selected":""}>${t}</option>`).join("")}</select></div>
+    <div class="fld"><label for="s-turno">Turno</label>${selectTurno("s-turno")}</div>
     <div class="fld"><label for="s-linea">Línea</label><select id="s-linea"><option value="">Todas</option>${lineas.map(l=>`<option ${S.sel.linea===l?"selected":""}>${esc(l)}</option>`).join("")}</select></div>
     <span class="muted small" style="margin-left:auto">Actualizado ${fmtT(new Date())}</span>
   </div>
@@ -66,8 +66,8 @@ function viewSurtido(app){
   ${stList.length?`<div class="stations">${stList.map(st=>{ const id="st-"+safeId(st.linea+"|"+st.estacion);
     return plegable(id,"station",`<h3><span class="st-id">${esc(st.linea)}</span> Estación ${esc(st.estacion)}</h3>`,resumenEstacion(st),st.rows.map(r=>npRow(r,now)).join(""),`id="${esc(id)}"`); }).join("")}</div>`
   :shown.length?"":`<div class="panel empty">No hay plan para ${esc(S.sel.fecha)}${S.sel.turno?" turno "+esc(S.sel.turno):""}. ${can.editPlan()?"Cárgalo en la pestaña Plan de producción.":"Pide al planeador que cargue el plan."}</div>`}`;
-  document.getElementById("s-fecha").onchange=e=>{S.sel.fecha=e.target.value;render();};
-  document.getElementById("s-turno").onchange=e=>{S.sel.turno=e.target.value;render();};
+  document.getElementById("s-fecha").onchange=e=>cambiarFecha(e.target.value);
+  document.getElementById("s-turno").onchange=e=>cambiarTurno(e.target.value);
   document.getElementById("s-linea").onchange=e=>{S.sel.linea=e.target.value;render();};
   app.querySelectorAll("[data-confirm]").forEach(b=>b.onclick=()=>{
     const [pid,idx,est,np]=JSON.parse(b.dataset.confirm); const p=planPorId(pid);
@@ -235,12 +235,21 @@ function flujoTag(p,it){
 }
 const fmtInterval=m=>m>=60?(Math.floor(m/60)+" h "+String(Math.round(m%60)).padStart(2,"0")+" min"):Math.max(1,Math.round(m))+" min";
 
-function openConfirm(p,it,trip){
+// sencillo: versión de la pantalla Surtir (letras grandes, una sola instrucción).
+function openConfirm(p,it,trip,sencillo){
   const root=document.getElementById("modal-root");
   // Quien surte es el materialista con sesión; quien recibe solo escanea su gafete y con eso queda registrado.
   const s=S.me;
   if(!trip||!trip.at) return toast("La línea está detenida: el surtido queda en pausa hasta reanudarla.");
-  root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="mc-t">
+  if(sencillo) root.innerHTML=`<div class="scrim"><div class="panel modal mc-sencillo" role="dialog" aria-modal="true" aria-labelledby="mc-t">
+    <div class="ph"><h3 id="mc-t">¿Quién lo recibe?</h3><button class="btn ghost" id="mc-x">Cancelar</button></div>
+    <div class="pb">
+      <div class="mc-que"><b>${fmtN(trip.qty)} piezas</b> de <span class="mono">${esc(it.np)}</span><br>a la línea <b>${esc(p.linea)}</b> · estación <b>${esc(it.estacion)}</b></div>
+      <label for="mc-r" class="mc-instr">Pide a quien recibe que escanee su gafete aquí</label>
+      <input id="mc-r" class="badge-in mc-gafete" autocomplete="off" inputmode="numeric" placeholder="Gafete">
+      <div class="err" id="mc-err"></div>
+    </div></div></div>`;
+  else root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="mc-t">
     <div class="ph"><h3 id="mc-t">Confirmar surtido</h3><button class="btn ghost" id="mc-x">Cancelar</button></div>
     <div class="pb">
       <div class="note"><b class="mono">${esc(it.np)}</b> · ${fmtN(trip.qty)} pzs → Línea <b>${esc(p.linea)}</b>, estación <b>${esc(it.estacion)}</b>${p.wo?` · WO <b class="mono">${esc(p.wo)}</b>`:""}<br>Programado ${fmtT(trip.at)} · surtido ${it.trips.indexOf(trip)+1} de ${it.trips.length} · Surte <b>${esc(s.nombre)}</b></div>

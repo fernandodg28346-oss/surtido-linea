@@ -39,7 +39,7 @@ function viewLineas(app){
   <div class="view-head"><div><h2>Estado de líneas</h2><p>Una línea está al 100% cuando todos los surtidos que ya tocaban están confirmados. Las que tienen surtidos vencidos aparecen primero.</p></div>${vistaLineasSwitch()}</div>
   <div class="filters">
     <div class="fld"><label for="l-fecha">Fecha</label><input type="date" id="l-fecha" value="${S.sel.fecha}"></div>
-    <div class="fld"><label for="l-turno">Turno</label><select id="l-turno"><option value="">Todos</option>${Object.keys(c.turnos).map(t=>`<option ${S.sel.turno===t?"selected":""}>${t}</option>`).join("")}</select></div>
+    <div class="fld"><label for="l-turno">Turno</label>${selectTurno("l-turno")}</div>
     <span class="muted small" style="margin-left:auto">Actualizado ${fmtT(new Date())} · se refresca cada 30 s</span>
   </div>
   <div class="summary">
@@ -64,8 +64,8 @@ function viewLineas(app){
   :`<div class="panel empty">No hay plan para ${esc(S.sel.fecha)}${S.sel.turno?" turno "+esc(S.sel.turno):""}. ${can.editPlan()?"Cárgalo en la pestaña Plan de producción.":"Pide al planeador que cargue el plan."}</div>`}`;
   bindVistaLineas(app);
   bindPlegables(app);
-  document.getElementById("l-fecha").onchange=e=>{S.sel.fecha=e.target.value;render();};
-  document.getElementById("l-turno").onchange=e=>{S.sel.turno=e.target.value;render();};
+  document.getElementById("l-fecha").onchange=e=>cambiarFecha(e.target.value);
+  document.getElementById("l-turno").onchange=e=>cambiarTurno(e.target.value);
   app.querySelectorAll("[data-go-line]").forEach(b=>b.onclick=()=>{S.sel.linea=b.dataset.goLine; S.view="surtido"; render();});
   bindLineOps(app);
 }

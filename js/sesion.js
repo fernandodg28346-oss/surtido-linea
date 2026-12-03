@@ -16,6 +16,7 @@ async function logout(){
 }
 function render(soft){
   if(!S.ready) return;
+  aplicarTurnoActual();
   if(surtFecha!==S.sel.fecha) watchDia();
   // El usuario es el gafete ligado a la cuenta; si el administrador le quita el acceso, se recarga y ve por qué.
   S.me=Object.values(S.gafetes).find(u=>u.user_id===S.uid)||null;
@@ -37,7 +38,7 @@ function render(soft){
     <button id="theme" title="Cambiar tema" aria-label="Cambiar a tema ${curTheme()==="dark"?"claro":"oscuro"}">${curTheme()==="dark"?ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>')+'<span class="t">Claro</span>':ic('<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>')+'<span class="t">Oscuro</span>'}</button>
     <button id="logout" title="Salir (${esc(S.me.nombre)})" aria-label="Salir">${ic('<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>')}<span class="t">Salir</span></button></div>`;
   document.getElementById("conn").textContent="● "+Store.email;
-  ({lineas:viewLineas,surtido:viewSurtido,plan:viewPlan,cortos:viewCortos,upl:viewUpl,bom:viewBom,metricas:viewMetricas,gafetes:viewGafetes,ajustes:viewAjustes})[S.view](app);
+  ({lineas:viewLineas,surtir:viewSurtir,surtido:viewSurtido,plan:viewPlan,cortos:viewCortos,upl:viewUpl,bom:viewBom,metricas:viewMetricas,gafetes:viewGafetes,ajustes:viewAjustes})[S.view](app);
 }
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-tab]"); if(t){ S.view=t.dataset.tab; render(); return; }

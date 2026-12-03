@@ -77,7 +77,7 @@ function viewLayout(app){
     ${m?`<span class="muted small" style="margin-left:auto">${(m.zonas||[]).length} estaciones marcadas</span>`:""}</div>`
   :`<div class="filters">${selector}${selFlujo}${selRuta}
     <div class="fld"><label for="y-fecha">Fecha</label><input type="date" id="y-fecha" value="${S.sel.fecha}"></div>
-    <div class="fld"><label for="y-turno">Turno</label><select id="y-turno"><option value="">Todos</option>${Object.keys(c.turnos).map(t=>`<option ${S.sel.turno===t?"selected":""}>${t}</option>`).join("")}</select></div>
+    <div class="fld"><label for="y-turno">Turno</label>${selectTurno("y-turno")}</div>
     <span class="muted small" style="margin-left:auto">Actualizado ${fmtT(new Date())} · se refresca cada 30 s</span>
   </div>
   ${m?`<div class="ly-leyenda">${["due","soon","ok","stop","none"].map(k=>`<span class="ly-key ly-${k}"><i></i>${LY_ESTADO[k].l}${k==="none"?"":` <b class="num">${cuenta(k)}</b>`}</span>`).join("")}</div>`:""}`}
@@ -98,8 +98,8 @@ function viewLayout(app){
   on("y-ruta","onchange",e=>{ S.sel.rutaLy=e.target.value; try{ localStorage.setItem("sl_ruta",e.target.value); }catch(x){} render(); });
   on("y-flujo","onchange",e=>{ S.sel.flujoLy=e.target.value; try{ localStorage.setItem("sl_flujo",e.target.value); }catch(x){} render(); });
   app.querySelectorAll("[data-modo]").forEach(b=>b.onclick=()=>{ LY.modo=b.dataset.modo; LY.origen=null; LY.sel=null; render(); });
-  on("y-fecha","onchange",e=>{S.sel.fecha=e.target.value;render();});
-  on("y-turno","onchange",e=>{S.sel.turno=e.target.value;render();});
+  on("y-fecha","onchange",e=>cambiarFecha(e.target.value));
+  on("y-turno","onchange",e=>cambiarTurno(e.target.value));
   app.querySelectorAll("[data-zoom]").forEach(b=>b.onclick=()=>{S.sel.zoomLy=Number(b.dataset.zoom); render();});
   on("ly-edit","onclick",()=>{LY.edit=true; LY.draft=null; LY.sel=null; render();});
   on("ly-cancel","onclick",()=>{ const salir=()=>{LY.edit=false; LY.draft=null; LY.sel=null; render();};

@@ -195,6 +195,12 @@ Un ensamble fijo corre siempre en su línea, sin capturarlo en el plan cada día
 
 Se guarda en `sl_fijos` (la definición). Los turnos generados no se guardan; un turno se guarda en `sl_plan` (con el campo `fijo`) solo cuando alguien lo inicia, lo edita o lo marca como *No corre* (`omitido`).
 
+## Surtir (pantalla sencilla)
+
+Pantalla para quien surte (Materialista y Líder de línea la ven primero): una sola tarjeta grande con el **siguiente surtido del turno actual** —cuántas piezas, qué NP, a qué línea y estación y a qué hora— y el botón **YA LO ENTREGUÉ**, que pide el gafete de quien recibe. Colores: **rojo** = ya es tarde, **amarillo** = ya casi (menos de 15 min), **verde** = a tiempo. Debajo, los tres que siguen. Arriba se elige la línea que se surte (o Todas; cada equipo la recuerda). Si la línea está detenida, la tarjeta lo dice.
+
+**Turno actual:** Surtido, Líneas y Layout muestran por defecto el **turno que está corriendo** (con su fecha; el T3 empieza el día anterior) y cambian solos al siguiente. Si se elige otra fecha u otro turno, se queda así hasta volver a *Turno actual*.
+
 ## Secciones plegables
 
 En **Surtido**, **Plan de producción**, **Cortos**, **Líneas** (cada línea en Tarjetas) y **UPL monitor** cada sección se abre y se cierra tocando su título; cerrada muestra un resumen (vencidos, faltantes, planes con corto…). **Abrir todas / Cerrar todas** arriba de las secciones. Cada equipo recuerda cómo dejó cada sección. Surtido empieza con todo cerrado; en Plan empiezan abiertos los pendientes de aprobación, *Agregar al plan* y la tabla; en Cortos, *Por plan*.

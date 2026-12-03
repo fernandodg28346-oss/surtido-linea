@@ -23,7 +23,7 @@
   Store.watch("config",first("config"),{sinPrefijo:"layout_img"});
   watchDia(first);
   watchAvisos();
-  setInterval(()=>{ if(["surtido","metricas"].includes(S.view)||(S.view==="lineas"&&!LY.edit)) render(true); },30000);
+  setInterval(()=>{ if(["surtir","surtido","metricas"].includes(S.view)||(S.view==="lineas"&&!LY.edit)) render(true); },30000);
 })();
 // Los surtidos y los eventos (paros, reconteos) se leen solo para la fecha seleccionada.
 let diaUnsub=[], surtFecha=null;

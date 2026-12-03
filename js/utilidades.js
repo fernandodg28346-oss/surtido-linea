@@ -81,3 +81,18 @@ function bindPlegables(app){
   const ab=document.getElementById("sec-abrir"), ce=document.getElementById("sec-cerrar");
   if(ab) ab.onclick=()=>todas(true); if(ce) ce.onclick=()=>todas(false);
 }
+
+/* ---------- Turno actual ----------
+   Por defecto Surtido, Líneas y Layout muestran el turno que está corriendo (y su fecha: el T3 empieza el día anterior)
+   y cambian solos al siguiente. Si alguien elige otra fecha o turno, se queda en lo elegido hasta volver a «Turno actual». */
+function aplicarTurnoActual(){
+  if(!S.sel.turnoAuto) return;
+  const a=turnoActual(Date.now()); if(!a) return;
+  if(S.sel.fecha!==a.fecha||S.sel.turno!==a.turno){ S.sel.fecha=a.fecha; S.sel.turno=a.turno; }
+}
+function selectTurno(id){
+  const a=turnoActual(Date.now());
+  return `<select id="${id}"><option value="__actual__" ${S.sel.turnoAuto?"selected":""}>Turno actual${a?" ("+esc(a.turno)+")":""}</option><option value="" ${!S.sel.turnoAuto&&!S.sel.turno?"selected":""}>Todos</option>${Object.keys(cfg().turnos).map(t=>`<option ${!S.sel.turnoAuto&&S.sel.turno===t?"selected":""}>${t}</option>`).join("")}</select>`;
+}
+function cambiarTurno(v){ if(v==="__actual__"){ S.sel.turnoAuto=true; aplicarTurnoActual(); } else { S.sel.turnoAuto=false; S.sel.turno=v; } render(); }
+function cambiarFecha(v){ S.sel.turnoAuto=false; S.sel.fecha=v; render(); }
