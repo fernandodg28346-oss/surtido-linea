@@ -373,3 +373,13 @@ button.ly-flecha.ruta:hover{background:#b45309;color:#fff}
 .sem-verde{background:var(--c-ok)} .sem-amarillo{background:var(--c-late)} .sem-rojo{background:var(--c-miss)}
 .plegable.line-card .lc-pct{font-size:24px}
 .lines{align-items:start}
+.upl-drop{position:relative}
+.upl-drop>summary{list-style:none;cursor:pointer;min-width:190px;padding:8px 32px 8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.upl-drop>summary::-webkit-details-marker{display:none}
+.upl-drop>summary::after{content:"";position:absolute;right:12px;top:50%;width:7px;height:7px;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:translateY(-70%) rotate(45deg)}
+.upl-drop[open]>summary{border-color:var(--accent)}
+.upl-drop-panel{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:240px;max-height:320px;overflow:auto;padding:8px 10px;box-shadow:0 8px 24px #0003}
+.upl-drop-lista{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.upl-drop-lista label{display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 4px;border-radius:4px;cursor:pointer}
+.upl-drop-lista label:hover{background:var(--panel-2)}
+.upl-drop-lista b{margin-left:auto;color:var(--ink-3);font-weight:600}

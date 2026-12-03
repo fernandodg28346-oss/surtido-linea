@@ -203,7 +203,7 @@ async function consultaUpl(c, op) {
   if (!c.linked || !c.tablaUpl) return { ok: false, error: "Falta configurar el servidor vinculado y la tabla de UPL (Ajustes → Conexión a SQL Server)." };
   const donde = op && op.todos ? "" : " WHERE T$UPLS NOT IN (30, 60)";
   const interna = `SELECT T$PLIS AS UPL_ID, T$PLINE AS LINEA, T$ITEM AS ITEM, T$LUTM AS LAST_UPDATE_DATE, ROUND((SYSDATE - T$LUTM) * 24 * 60) AS AGING_MINUTOS,`
-    + ` T$UPLS AS STATUS, T$SFCO AS WH_FROM, T$STCO AS WH_TO FROM ${c.tablaUpl}${donde} ORDER BY AGING_MINUTOS DESC`;
+    + ` T$UPLS AS STATUS, T$SFCO AS WH_FROM, T$STCO AS WH_TO, T$OQTY AS QTY_REQUERIDA, T$QANA AS QTY_SURTIDA FROM ${c.tablaUpl}${donde} ORDER BY AGING_MINUTOS DESC`;
   const r = await ejecutar(c, `SELECT * FROM OPENQUERY(${c.linked}, '${interna}')`, {}, 20000, 180);
   return r.ok ? { ok: true, filas: aObjetos(r), hayMas: r.hayMas, usuario: r.usuario, ms: r.ms } : r;
 }

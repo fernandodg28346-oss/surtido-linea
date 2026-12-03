@@ -201,10 +201,10 @@ En **Surtido**, **Plan de producción**, **Cortos**, **Líneas** (cada línea en
 
 ## UPL monitor
 
-Pestaña **UPL monitor** (versión de escritorio; Planeador, Gerencia, Supervisor y administrador): consulta en BAAN los UPL (tabla de UPL en Ajustes → Conexión a SQL Server) con su línea, item, almacenes de origen y destino, estatus y antigüedad desde su última actualización (calculada en BAAN). Por defecto trae los **activos** (sin *Cancelled* ni *Completed*); *Incluir completados y cancelados* los agrega.
+Pestaña **UPL monitor** (versión de escritorio; Planeador, Gerencia, Supervisor y administrador): consulta en BAAN los UPL (tabla de UPL en Ajustes → Conexión a SQL Server) con su línea, item, almacenes de origen y destino, cantidad requerida (T$OQTY), surtida (T$QANA) y pendiente, estatus y antigüedad desde su última actualización (calculada en BAAN). Por defecto trae los **activos** (sin *Cancelled* ni *Completed*); *Incluir completados y cancelados* los agrega.
 
 - **Semáforo** por horas sin actualizarse: verde, amarillo desde N h y rojo desde M h (4 y 24 por defecto; se cambian en la pantalla y cada equipo los recuerda).
-- **Filtros:** estatus, **WH inicial (origen)** y **WH destino** con selección múltiple (Todos / Ninguno y el número de UPL de cada uno), línea y búsqueda por UPL o item. Cada equipo recuerda sus filtros; un almacén nuevo aparece incluido.
+- **Filtros:** estatus con selección múltiple; **WH inicial (origen)** y **WH destino** en listas desplegables de selección múltiple (Todos / Ninguno y el número de UPL de cada uno); búsqueda por UPL o item. Cada equipo recuerda sus filtros; un almacén nuevo aparece incluido.
 - **Gráficas** por estatus, por línea (las 15 con más UPL) y por antigüedad, apiladas por semáforo; resumen de atrasados, en atención y en tiempo, y el UPL más antiguo.
 - **Temporizador:** *Actualizar cada* 1, 2, 5, 10, 15 o 30 min (o apagado), con cuenta regresiva y *Actualizar ahora*. Solo consulta mientras la pantalla está abierta. Los datos no se guardan en la base.
 
