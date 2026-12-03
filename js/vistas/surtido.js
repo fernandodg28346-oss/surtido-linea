@@ -1,11 +1,5 @@
 /* ===================== Surtido ===================== */
-// Secciones plegables: cerradas por defecto; cada equipo recuerda cuáles dejó abiertas.
-let _abiertas=null;
-function abiertas(){ if(!_abiertas){ try{ _abiertas=new Set(JSON.parse(localStorage.getItem("sl_surt_abiertas")||"[]")); }catch(e){ _abiertas=new Set(); } } return _abiertas; }
-function guardarAbiertas(){ try{ localStorage.setItem("sl_surt_abiertas",JSON.stringify([...abiertas()].slice(-300))); }catch(e){} }
-// <details> con el título como encabezado: al tocarlo se abre o se cierra la lista.
-const plegable=(id,clase,titulo,resumen,cuerpo,attrs="")=>`<details class="panel plegable ${clase}" data-sec="${esc(id)}" ${abiertas().has(id)?"open":""} ${attrs}>
-  <summary class="ph"><span class="pl-tit"><i class="pl-flecha" aria-hidden="true"></i>${titulo}</span><span class="pl-res">${resumen}</span></summary>${cuerpo}</details>`;
+// Secciones plegables (cerradas por defecto): plegable() y bindPlegables() en utilidades.js.
 // Resumen del estado de una estación para su encabezado.
 function resumenEstacion(st){
   const pend=st.rows.filter(r=>r.nxt), venc=st.rows.reduce((n,r)=>n+r.statuses.filter(x=>x.s.key==="due").length,0);
@@ -62,7 +56,7 @@ function viewSurtido(app){
   ${avisoMaterial()}
   ${errors.length?`<div class="note" style="margin-bottom:16px;border-color:var(--bad);color:var(--bad)">${[...new Set(errors)].map(esc).join(" · ")}. Corrígelo en BOM o Plan.</div>`:""}
   ${prods.length?`<div class="note flujo-aviso" style="margin-bottom:16px">${porMover?`Deberás mover <b>${fmtN(porMover)} pzs</b> de producto terminado a la siguiente estación.`:"Sin movimientos pendientes de producto terminado."}${alAlmacen?` <b>${fmtN(alAlmacen)} pzs</b> no tienen consumo en las siguientes estaciones: envíalas al almacén.`:""}</div>`:""}
-  ${stList.length||prods.length||ctlLines.length||mvs.length?`<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn ghost" id="sec-abrir">Abrir todas</button><button class="btn ghost" id="sec-cerrar">Cerrar todas</button></div>`:""}
+  ${stList.length||prods.length||ctlLines.length||mvs.length?`${botonesSecciones()}`:""}
   ${prods.length?plegable("producto","","<h3>Producto terminado</h3>",porMover?`<span class="pill p-acc">Mover ${fmtN(porMover)} pzs</span>`:'<span class="muted small">Sin movimientos pendientes</span>',
     `<p class="muted small" style="margin:8px 16px 0">Se mueve directo a la estación que lo consume, al llegar a su punto de reorden.</p>${prods.map(r=>flujoProd(r,now)).join("")}`,'style="margin-bottom:16px"'):""}
   ${mvs.length?panelMovimientos(mvs):""}
@@ -91,13 +85,9 @@ function viewSurtido(app){
   app.querySelectorAll("[data-mov]").forEach(b=>b.onclick=()=>{ const [pid,i,k]=JSON.parse(b.dataset.mov);
     const v=movimientosDelDia(S.sel.fecha,"","",Date.now()).find(x=>x.p._id===pid), seg=v?.segs[i], m=seg?.movs.find(x=>x.k===k); if(!m||m.hecho) return;
     confirmBox(`¿Confirmar que se movieron ${fmtN(m.qty)} pzs de ${v.p.ensamble} de ${nombrePaso(seg.a)} a ${nombrePaso(seg.b)}?`,"Confirmar",()=>confirmarMovimiento(v,seg,m)); });
-  // Abrir o cerrar una sección: se recuerda en este equipo.
-  app.querySelectorAll("details[data-sec]").forEach(d=>d.addEventListener("toggle",()=>{ d.open?abiertas().add(d.dataset.sec):abiertas().delete(d.dataset.sec); guardarAbiertas(); }));
-  const todas=abrir=>{ app.querySelectorAll("details[data-sec]").forEach(d=>{ d.open=abrir; abrir?abiertas().add(d.dataset.sec):abiertas().delete(d.dataset.sec); }); guardarAbiertas(); };
-  const ab=document.getElementById("sec-abrir"), ce=document.getElementById("sec-cerrar");
-  if(ab) ab.onclick=()=>todas(true); if(ce) ce.onclick=()=>todas(false);
+  bindPlegables(app);
   // Desde el layout: lleva a la estación tocada en el plano (y la abre).
-  if(S.sel.focoSt){ const el=document.getElementById("st-"+safeId(S.sel.focoSt)); S.sel.focoSt=""; if(el){ el.open=true; abiertas().add(el.dataset.sec); guardarAbiertas(); el.scrollIntoView({block:"start"}); el.classList.add("foco"); } }
+  if(S.sel.focoSt){ const el=document.getElementById("st-"+safeId(S.sel.focoSt)); S.sel.focoSt=""; if(el){ el.open=true; marcarSec(el.dataset.sec,true); el.scrollIntoView({block:"start"}); el.classList.add("foco"); } }
 }
 // Producto terminado de un plan: a qué estaciones se mueve, cuánto y cuándo, y cuánto va al almacén.
 function flujoProd(r,now){

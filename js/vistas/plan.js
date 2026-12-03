@@ -73,17 +73,18 @@ function viewPlan(app){
   <div class="view-head"><div><h2>Plan de producción</h2><p>Qué ensamble corre, cuántas piezas, a qué UPH, en qué turno y en qué línea. Con el UPH se calcula el consumo por hora de cada NP del BOM (UPH × cantidad por unidad). El surtido de cada ensamble arranca cuando alguien presiona <b>Iniciar ensamble</b> en Surtido.</p></div>
   ${ed?`<div class="row">${sqlEscritorio()?'<button class="btn" data-baan-actualizar title="Trae de BAAN las WO del plan y el inventario">Actualizar de BAAN</button>':""}<button class="btn" id="tpl-plan">Plantilla Excel</button><label class="btn file-btn">Cargar Excel<input type="file" id="xl-plan" accept=".xlsx,.xls,.csv"></label></div>`:""}</div>
   ${ed&&c.anticipacion>0?`<div class="note" style="margin-bottom:16px">El plan se postea con <b>${fmtHoras(c.anticipacion)}</b> de anticipación al inicio del turno: ahora entran sin aprobación los turnos que inician del <b>${esc(libreTxt)}</b> en adelante. ${ap?"Como Gerencia, tus altas, cambios y bajas se aplican directo.":"Altas, cambios o bajas de turnos que inician antes se envían a <b>aprobación de Gerencia</b> y no cuentan en el surtido hasta aprobarse."}</div>`:""}
-  ${pend.length&&(ed||ap)?`<div class="panel" style="margin-bottom:16px;border-color:var(--warn)"><div class="ph"><h3>Pendientes de aprobación de Gerencia</h3><span class="pill p-warn">${pend.length}</span></div>
+  ${botonesSecciones()}
+  ${pend.length&&(ed||ap)?plegable("plan-pend","","<h3>Pendientes de aprobación de Gerencia</h3>",`<span class="pill p-warn">${pend.length}</span>`,`
     <div class="tbl-wrap"><table><thead><tr><th>Solicitud</th><th>Plan</th><th>Detalle</th><th>Solicitó</th><th></th></tr></thead>
     <tbody>${pend.map(p=>`<tr><td><span class="pill p-warn">${PEND_LABEL[p.pendiente.tipo]}</span></td>
       <td><span class="mono">${esc(p.fecha)}</span> · ${esc(p.turno)} · <b>${esc(p.linea)}</b> · <span class="mono">${esc(p.ensamble)}</span></td>
       <td class="small">${pendDetail(p)}</td>
       <td>${esc(p.pendiente.porNombre||"")}<div class="small muted">${new Date(p.pendiente.ts).toLocaleString("es-MX",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</div></td>
       <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${ap?`<button class="btn ok" data-aprobar="${p._id}">Aprobar</button><button class="btn" data-rechazar="${p._id}">Rechazar</button>`
-        :`<button class="btn ghost" data-cancelar="${p._id}">Cancelar solicitud</button>`}</div></td></tr>`).join("")}</tbody></table></div></div>`:""}
+        :`<button class="btn ghost" data-cancelar="${p._id}">Cancelar solicitud</button>`}</div></td></tr>`).join("")}</tbody></table></div>`,'style="margin-bottom:16px;border-color:var(--warn)"',true):""}
   ${fijosPanel()}
   ${materialPanel()}
-  ${ed?`<div class="panel" style="margin-bottom:16px"><div class="pb">
+  ${ed?plegable("plan-agregar","","<h3>Agregar al plan</h3>",`<span class="muted small">${sqlEscritorio()?"Por WO de BAAN o a mano":"A mano o por Excel"}</span>`,`<div class="pb">
     <form id="f-plan" class="row">
       <div class="fld"><label for="p-fecha">Fecha</label><input type="date" id="p-fecha" value="${S.sel.fecha}" required></div>
       <div class="fld"><label for="p-ens">Ensamble</label><input id="p-ens" class="w-m" list="dl-ens" required><datalist id="dl-ens">${ens.map(e=>`<option value="${esc(e)}">`).join("")}</datalist></div>
@@ -93,8 +94,8 @@ function viewPlan(app){
       <div class="fld"><label for="p-linea">Línea</label>${lineField("p-linea","")}</div>
       <div class="fld"><label for="p-uph">UPH</label><input id="p-uph" type="number" min="1" class="w-xs" title="Unidades por hora del ensamble; con él se calcula el consumo de cada NP"></div>
       <button class="btn pri">Agregar al plan</button>
-    </form></div></div>`:""}
-  <div class="panel"><div class="tbl-wrap"><table>
+    </form></div>`,'style="margin-bottom:16px"',true):""}
+  ${plegable("plan-tabla","","<h3>Plan</h3>",resumenPlan(rows),`<div class="tbl-wrap"><table>
     <thead><tr><th>Fecha</th><th>Turno</th><th>Línea</th><th>Ensamble</th><th>WO</th><th class="num">Cantidad</th><th class="num">UPH</th><th class="num">Horas</th><th>BOM</th><th>Arranque</th>${ed?"<th></th>":""}</tr></thead>
     <tbody>${rows.length?rows.map(p=>{const u=planUph(p),hasB=!!S.bom[safeId(p.ensamble)];return`<tr${p.pendiente?.tipo==="alta"||p.omitido?' style="opacity:.6"':""}>
       <td class="mono" style="white-space:nowrap">${esc(p.fecha)}</td><td>${esc(p.turno)}</td><td><b>${esc(p.linea)}</b></td><td class="mono">${esc(p.ensamble)}${p.pendiente?`<div><span class="pill p-warn" title="Pendiente de aprobación de Gerencia">${PEND_LABEL[p.pendiente.tipo]} pendiente</span></div>`:""}${p.original?`<div class="small muted" style="font-family:var(--f-body);white-space:nowrap">Rolado desde ${esc(p.original.fecha)} ${esc(p.original.turno)}</div>`:""}${p.items&&!p.fijo?`<div><span class="pill p-acc" title="Cargado desde la WO de BAAN: surte sus componentes">WO · ${p.items.length} comp.</span></div>`:""}${p.fijo?`<div><span class="pill p-acc" title="${p.virtual?"Generado del ensamble fijo: UPH × horas libres del turno":"Turno de un ensamble fijo, guardado al iniciarlo o editarlo"}">Fijo</span>${p.omitido?' <span class="pill p-warn">No corre</span>':""}</div>`:""}${p.pendiente?.tipo==="alta"||p.omitido?"":flujoPlanTag(p)}</td>
@@ -102,8 +103,9 @@ function viewPlan(app){
       <td>${hasB?'<span class="pill p-ok">Cargado</span>':'<span class="pill p-bad">Falta BOM</span>'}</td>
       <td>${startLabel(p)}</td>
       ${ed?`<td><div class="row" style="flex-wrap:nowrap">${p.pendiente?'<span class="small muted">En aprobación</span>':p.omitido?`<button class="btn ghost" data-restaurar="${p._id}" ${needsApproval(p)?`disabled title="Inicia en menos de ${fmtHoras(cfg().anticipacion)}: pide a Gerencia que lo restaure"`:'title="Vuelve a correr este turno"'}>Restaurar</button>`:p.fijo?`<button class="btn ghost" data-edit-plan="${p._id}" title="Cambia solo este turno">Editar</button><button class="btn danger" data-del-plan="${p._id}" title="Este turno no corre; el ensamble fijo sigue en los demás">No corre</button>`:`${(rb=>`<button class="btn ghost" data-roll-plan="${p._id}" ${rb?`disabled title="${esc(rb)}"`:'title="Recorrer a otro turno sin aprobación"'}>Rolar</button>`)(rollBlock(p))}<button class="btn ghost" data-edit-plan="${p._id}">Editar</button><button class="btn danger" data-del-plan="${p._id}">Quitar</button>`}</div></td>`:""}</tr>`}).join(""):`<tr><td colspan="11" class="empty">No hay plan cargado. ${ed?"Agrega una fila arriba o carga el Excel del plan.":""}</td></tr>`}</tbody>
-  </table></div></div>`;
+  </table></div>`,"",true)}`;
   bindBaan(app);
+  bindPlegables(app);
   app.querySelectorAll("[data-aprobar],[data-rechazar]").forEach(b=>b.onclick=()=>{
     const ok=!!b.dataset.aprobar, p=S.plan[b.dataset.aprobar||b.dataset.rechazar]; if(!p?.pendiente) return;
     const t=p.pendiente.tipo, que=`${PEND_LABEL[t].toLowerCase()} de ${p.ensamble} (${p.fecha}, ${p.linea})`;
@@ -255,8 +257,8 @@ function fijosPanel(){
   const terminados=Object.values(S.fijos||{}).length-lista.length;
   if(!lista.length&&!ed) return "";
   const hoyDe=f=>{ const ps=activePlans(hoy).filter(p=>p.fijo===f._id); return ps.length?ps.map(p=>`${esc(p.turno)} <b>${fmtN(p.cantidad)}</b>`).join(" · "):'<span class="muted">No corre hoy</span>'; };
-  return `<div class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>Ensambles fijos</h3><span class="muted small">Corren siempre en su línea; una línea puede tener varios a la vez. En cada turno elegido se planean UPH × horas libres (descontando los planes normales de la línea), o el turno completo si la línea está marcada «Varios ensambles a la vez»</span></div>
-    ${ed?'<button class="btn pri" id="fj-nuevo">Agregar ensamble fijo</button>':""}</div>
+  const hoyTxt=lista.map(f=>activePlans(hoy).filter(p=>p.fijo===f._id).length).reduce((a,b)=>a+b,0);
+  return plegable("plan-fijos","","<h3>Ensambles fijos</h3>",`<span class="muted small">${lista.length} vigente${lista.length===1?"":"s"}</span>${hoyTxt?`<span class="pill p-acc">${hoyTxt} turno${hoyTxt>1?"s":""} hoy</span>`:""}`,`<div class="pb" style="padding-bottom:0"><div class="row" style="justify-content:space-between"><span class="muted small">Corren siempre en su línea; una línea puede tener varios a la vez. En cada turno elegido se planean UPH × horas libres (descontando los planes normales de la línea), o el turno completo si la línea está marcada «Varios ensambles a la vez»</span>${ed?'<button class="btn pri" id="fj-nuevo">Agregar ensamble fijo</button>':""}</div></div>
     <div class="tbl-wrap"><table><thead><tr><th>Línea</th><th>Ensamble</th><th>WO</th><th class="num">UPH</th><th>Turnos</th><th>Días</th><th>Vigencia</th><th>Hoy (pzs)</th>${ed?"<th></th>":""}</tr></thead>
     <tbody>${lista.length?lista.map(f=>{ const u=Number(f.uph)||Number(S.bom[safeId(f.ensamble)]?.uph)||0; return `<tr>
       <td><b>${esc(f.linea)}</b></td><td class="mono">${esc(f.ensamble)}${S.bom[safeId(f.ensamble)]?"":'<div><span class="pill p-bad">Falta BOM</span></div>'}</td><td class="mono">${esc(f.wo||"")}</td>
@@ -266,7 +268,7 @@ function fijosPanel(){
       <td class="small">${f.desde>hoy?`<span class="muted">Inicia ${esc(f.desde)}</span>`:hoyDe(f)}</td>
       ${ed?`<td><div class="row" style="flex-wrap:nowrap"><button class="btn ghost" data-fj-edit="${f._id}">${ap?"Editar":"Cambiar WO"}</button>${ap?`<button class="btn danger" data-fj-baja="${f._id}">Dar de baja</button>`:""}</div></td>`:""}</tr>`; }).join("")
       :`<tr><td colspan="${ed?9:8}" class="empty">No hay ensambles fijos. ${ed?"Agrega uno para que se planee solo en cada turno.":""}</td></tr>`}</tbody></table></div>
-    ${terminados?`<p class="small muted" style="margin:8px 16px">${terminados} ensamble${terminados>1?"s":""} fijo${terminados>1?"s":""} ya terminado${terminados>1?"s":""} (no se muestra${terminados>1?"n":""}).</p>`:""}</div>`;
+    ${terminados?`<p class="small muted" style="margin:8px 16px">${terminados} ensamble${terminados>1?"s":""} fijo${terminados>1?"s":""} ya terminado${terminados>1?"s":""} (no se muestra${terminados>1?"n":""}).</p>`:""}`,'style="margin-bottom:16px"');
 }
 function bindFijos(app){
   const nuevo=document.getElementById("fj-nuevo"); if(nuevo) nuevo.onclick=()=>openFijo(null);
@@ -458,4 +460,10 @@ async function openPlanWo(){
     S.sel.formPlan=null; S.sel.fecha=p.fecha; close(); render();
     toast(req?`Enviado a aprobación de Gerencia: ${ens} (WO ${wo}) en ${p.linea}.`:`Posteado: ${ens} (WO ${wo}) en ${p.linea}, ${fmtN(cantidad)} pzs · ${items.length} componentes.`);
   };
+}
+
+// Resumen de la tabla del plan para su encabezado plegable: cuántos planes, cuántos hoy y cuántos pendientes.
+function resumenPlan(rows){
+  const hoy=today(), deHoy=rows.filter(p=>p.fecha===hoy&&!p.omitido).length, pend=rows.filter(p=>p.pendiente).length;
+  return `<span class="muted small">${rows.length} plan${rows.length===1?"":"es"}</span>${deHoy?`<span class="pill p-acc">${deHoy} hoy</span>`:""}${pend?`<span class="pill p-warn">${pend} en aprobación</span>`:""}`;
 }

@@ -195,6 +195,10 @@ Un ensamble fijo corre siempre en su línea, sin capturarlo en el plan cada día
 
 Se guarda en `sl_fijos` (la definición). Los turnos generados no se guardan; un turno se guarda en `sl_plan` (con el campo `fijo`) solo cuando alguien lo inicia, lo edita o lo marca como *No corre* (`omitido`).
 
+## Secciones plegables
+
+En **Surtido**, **Plan de producción** y **Cortos** cada sección se abre y se cierra tocando su título; cerrada muestra un resumen (vencidos, faltantes, planes con corto…). **Abrir todas / Cerrar todas** arriba de las secciones. Cada equipo recuerda cómo dejó cada sección. Surtido empieza con todo cerrado; en Plan empiezan abiertos los pendientes de aprobación, *Agregar al plan* y la tabla; en Cortos, *Por plan*.
+
 ## Cortos
 
 La pestaña **Cortos** (Planeador, Gerencia, Supervisor y administrador; se puede dar a otros roles en *Permisos por rol*) genera el listado de materiales del plan en el periodo que se elija (fecha y turno de inicio y de fin, hasta 31 días, y opcionalmente una línea) contra el inventario de BAAN:

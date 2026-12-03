@@ -92,8 +92,10 @@ function materialPanel(){
   const m=materialDelPlan(), esc_=sqlEscritorio()&&can.editPlan();
   if(!m.inv&&!esc_) return "";
   const viejo=m.inv&&Date.now()-m.inv.actualizado>2*3600000;
-  return `<div class="panel" style="margin-bottom:16px"><div class="ph"><div><h3>Material para el plan</h3><span class="muted small">Surtidos pendientes hasta ${esc(fmtT(m.horizonte))} (fin del turno siguiente) contra el inventario de BAAN en bancos y almacén local</span></div>
-    <div class="row">${m.inv?`<span class="small ${viejo?"":"muted"}" ${viejo?'style="color:var(--warn)"':""}>Inventario al ${esc(fmtCuando(m.inv.actualizado))}${viejo?" · desactualizado":""}</span>`:""}${esc_?'<button class="btn" data-baan-actualizar>Actualizar de BAAN</button>':""}</div></div>
+  const res=!m.inv?'<span class="muted small">Sin inventario</span>':!m.alms.length?'<span class="pill p-warn">Elige almacenes</span>'
+    :`${m.faltantes.length?`<span class="pill p-bad">${m.faltantes.length} sin material</span>`:""}${m.delLocal.length?`<span class="pill p-warn">${m.delLocal.length} traer del local</span>`:""}${!m.faltantes.length&&!m.delLocal.length?'<span class="pill p-ok">Hay material</span>':""}`;
+  return plegable("plan-material","","<h3>Material para el plan</h3>",res,`<div class="pb" style="padding-bottom:0"><div class="row" style="justify-content:space-between"><span class="muted small">Surtidos pendientes hasta ${esc(fmtT(m.horizonte))} (fin del turno siguiente) contra el inventario de BAAN en bancos y almacén local</span>
+    <div class="row">${m.inv?`<span class="small ${viejo?"":"muted"}" ${viejo?'style="color:var(--warn)"':""}>Inventario al ${esc(fmtCuando(m.inv.actualizado))}${viejo?" · desactualizado":""}</span>`:""}${esc_?'<button class="btn" data-baan-actualizar>Actualizar de BAAN</button>':""}</div></div></div>
     ${!m.inv?`<div class="pb muted">Aún no se ha traído el inventario. Presiona <b>Actualizar de BAAN</b>.</div>`
     :!m.alms.length?`<div class="pb"><div class="note">Elige en <b>Ajustes → Inventario de BAAN</b> cuáles son los bancos y el almacén local.</div></div>`
     :!m.filas.length?`<div class="pb muted">No hay surtidos pendientes en ese periodo.</div>`
@@ -102,7 +104,7 @@ function materialPanel(){
       ${m.faltantes.length||m.delLocal.length?`<div class="tbl-wrap"><table><thead><tr><th>NP</th><th>Descripción</th><th>Líneas</th><th class="num">Requerido</th><th class="num">Bancos</th><th class="num">Almacén local</th><th>Qué hacer</th><th class="num" title="Inventario Net en otros almacenes">Otros almacenes</th></tr></thead>
       <tbody>${[...m.faltantes,...m.delLocal].slice(0,150).map(f=>`<tr><td class="mono"><b>${esc(f.np)}</b></td><td class="small">${esc(f.desc)}</td><td class="small">${f.lineas.map(esc).join(", ")}</td><td class="num">${fmtN(f.req)}</td><td class="num">${fmtN(f.enLinea)}</td><td class="num">${fmtN(f.enLocal)}</td>
         <td>${f.falta?`<span class="pill p-bad">Faltan ${fmtN(f.falta)}</span>${f.desdeLocal?` <span class="small muted">(traer ${fmtN(f.desdeLocal)} del local)</span>`:""}`:`<span class="pill p-warn">Traer ${fmtN(f.desdeLocal)} del local</span>`}</td><td class="num">${f.otros?fmtN(f.otros):"—"}</td></tr>`).join("")}</tbody></table></div>`:""}`}
-  </div>`;
+  `,'style="margin-bottom:16px"');
 }
 function avisoMaterial(){
   const m=materialDelPlan(); if(!m.inv||!m.alms.length||(!m.faltantes.length&&!m.delLocal.length)) return "";

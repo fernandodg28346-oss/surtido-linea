@@ -58,3 +58,26 @@ async function saveFile(name,data,aoa){
   try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([data])); a.download=name; a.click(); }
   catch(e){ toast("Columnas: "+aoa[0].join(", ")); }
 }
+
+/* ---------- Secciones plegables (Surtido, Plan de producción, Cortos) ----------
+   Un <details> cuyo título abre o cierra la lista; cerrado muestra un resumen. Cada equipo recuerda cómo dejó cada
+   sección ({id: abierta}); sin registro, la sección usa su estado predeterminado. */
+let _secs=null;
+function estadoSecs(){
+  if(_secs) return _secs;
+  try{ _secs=JSON.parse(localStorage.getItem("sl_secciones")||"null"); }catch(e){}
+  if(!_secs||typeof _secs!=="object"){ _secs={}; try{ JSON.parse(localStorage.getItem("sl_surt_abiertas")||"[]").forEach(id=>_secs[id]=true); }catch(e){} }
+  return _secs;
+}
+function guardarSecs(){ try{ localStorage.setItem("sl_secciones",JSON.stringify(Object.fromEntries(Object.entries(estadoSecs()).slice(-400)))); }catch(e){} }
+const secAbierta=(id,def)=>{ const v=estadoSecs()[id]; return v===undefined?!!def:v; };
+function marcarSec(id,abierta){ delete estadoSecs()[id]; estadoSecs()[id]=abierta; guardarSecs(); }
+const plegable=(id,clase,titulo,resumen,cuerpo,attrs="",abiertaDef=false)=>`<details class="panel plegable ${clase}" data-sec="${esc(id)}" ${secAbierta(id,abiertaDef)?"open":""} ${attrs}>
+  <summary class="ph"><span class="pl-tit"><i class="pl-flecha" aria-hidden="true"></i>${titulo}</span><span class="pl-res">${resumen}</span></summary>${cuerpo}</details>`;
+const botonesSecciones=()=>`<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn ghost" id="sec-abrir">Abrir todas</button><button class="btn ghost" id="sec-cerrar">Cerrar todas</button></div>`;
+function bindPlegables(app){
+  app.querySelectorAll("details[data-sec]").forEach(d=>d.addEventListener("toggle",()=>marcarSec(d.dataset.sec,d.open)));
+  const todas=abrir=>{ app.querySelectorAll("details[data-sec]").forEach(d=>{ d.open=abrir; estadoSecs()[d.dataset.sec]=abrir; }); guardarSecs(); };
+  const ab=document.getElementById("sec-abrir"), ce=document.getElementById("sec-cerrar");
+  if(ab) ab.onclick=()=>todas(true); if(ce) ce.onclick=()=>todas(false);
+}
