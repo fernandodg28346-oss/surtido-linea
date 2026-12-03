@@ -123,13 +123,15 @@ function lineCtl(linea,plans,now){
     <div class="ctl-plans">${plans.map(p=>{
       const confirmed=Object.values(S.surtidos).some(r=>r.planId===p._id);
       const act=!ops?"":!planStart(p)?`<button class="btn ok" data-start-plan="${p._id}">Iniciar ensamble</button>`
-        :(!p.inicioReal&&!confirmed?`<button class="btn ghost" data-unstart-plan="${p._id}" title="El ensamble no arrancó al inicio del turno: deja sus surtidos en espera hasta que se inicie">No ha arrancado</button>`:"");
+        :(!p.inicioReal&&!p.despuesDe&&!confirmed?`<button class="btn ghost" data-unstart-plan="${p._id}" title="El ensamble no arrancó al inicio del turno: deja sus surtidos en espera hasta que se inicie">No ha arrancado</button>`:"");
       return `<div class="ctl-plan"><span class="grow"><b class="mono">${esc(p.ensamble)}</b> <span class="muted">·${p.wo?` WO <span class="mono">${esc(p.wo)}</span> ·`:""} ${esc(p.turno)} · ${fmtN(p.cantidad)} pzs</span></span>${startLabel(p)}${act}</div>`;
     }).join("")}</div>
   </div>`;
 }
 function startLabel(p){
   if(p.inicioReal) return `<span class="pill p-acc">Iniciado ${fmtT(new Date(p.inicioReal))}</span>`;
+  if(p.despuesDe){ const a=planPorId(p.despuesDe), s=planStart(p);
+    return a?`<span class="pill p-idle" title="Entra sola cuando termina la WO anterior">${s?`Entra ${fmtT(s)}`:"Entra"} al terminar WO ${esc(a.wo||a.ensamble)}</span>`:'<span class="pill p-warn">La WO anterior ya no está: iníciala a mano</span>'; }
   if(p.arranque==="manual") return '<span class="pill p-idle">Esperando arranque</span>';
   return `<span class="small muted">Inicio de turno ${esc(cfg().turnos[p.turno]?.inicio||"")}</span>`;
 }

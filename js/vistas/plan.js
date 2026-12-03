@@ -88,7 +88,7 @@ function viewPlan(app){
     <form id="f-plan" class="row">
       <div class="fld"><label for="p-fecha">Fecha</label><input type="date" id="p-fecha" value="${S.sel.fecha}" required></div>
       <div class="fld"><label for="p-ens">Ensamble</label><input id="p-ens" class="w-m" list="dl-ens" required><datalist id="dl-ens">${ens.map(e=>`<option value="${esc(e)}">`).join("")}</datalist></div>
-      <div class="fld"><label for="p-wo">WO</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input id="p-wo" class="w-s" required autocomplete="off" style="text-transform:uppercase" title="Work order del ensamble">${sqlEscritorio()?'<button type="button" class="btn pri" id="p-wo-baan" title="Trae de BAAN el ensamble y sus componentes, y lo postea con lo que falta por surtir">Cargar WO</button>':""}</div></div>
+      <div class="fld"><label for="p-wo">WO</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input id="p-wo" class="w-m" required autocomplete="off" style="text-transform:uppercase" title="Una WO, o varias separadas por coma: entran una tras otra" placeholder="WO o WO1, WO2…">${sqlEscritorio()?'<button type="button" class="btn pri" id="p-wo-baan" title="Trae de BAAN el ensamble y sus componentes, y lo postea con lo que falta por surtir">Cargar WO</button>':""}</div></div>
       <div class="fld"><label for="p-cant">Cantidad</label><input id="p-cant" type="number" min="1" class="w-s" required></div>
       <div class="fld"><label for="p-turno">Turno</label><select id="p-turno">${Object.keys(c.turnos).map(t=>`<option>${t}</option>`).join("")}</select></div>
       <div class="fld"><label for="p-linea">Línea</label>${lineField("p-linea","")}</div>
@@ -98,7 +98,7 @@ function viewPlan(app){
   ${plegable("plan-tabla","","<h3>Plan</h3>",resumenPlan(rows),`<div class="tbl-wrap"><table>
     <thead><tr><th>Fecha</th><th>Turno</th><th>Línea</th><th>Ensamble</th><th>WO</th><th class="num">Cantidad</th><th class="num">UPH</th><th class="num">Horas</th><th>BOM</th><th>Arranque</th>${ed?"<th></th>":""}</tr></thead>
     <tbody>${rows.length?rows.map(p=>{const u=planUph(p),hasB=!!S.bom[safeId(p.ensamble)];return`<tr${p.pendiente?.tipo==="alta"||p.omitido?' style="opacity:.6"':""}>
-      <td class="mono" style="white-space:nowrap">${esc(p.fecha)}</td><td>${esc(p.turno)}</td><td><b>${esc(p.linea)}</b></td><td class="mono">${esc(p.ensamble)}${p.pendiente?`<div><span class="pill p-warn" title="Pendiente de aprobación de Gerencia">${PEND_LABEL[p.pendiente.tipo]} pendiente</span></div>`:""}${p.original?`<div class="small muted" style="font-family:var(--f-body);white-space:nowrap">Rolado desde ${esc(p.original.fecha)} ${esc(p.original.turno)}</div>`:""}${p.items&&!p.fijo?`<div><span class="pill p-acc" title="Cargado desde la WO de BAAN: surte sus componentes">WO · ${p.items.length} comp.</span></div>`:""}${p.fijo?`<div><span class="pill p-acc" title="${p.virtual?"Generado del ensamble fijo: UPH × horas libres del turno":"Turno de un ensamble fijo, guardado al iniciarlo o editarlo"}">Fijo</span>${p.omitido?' <span class="pill p-warn">No corre</span>':""}</div>`:""}${p.pendiente?.tipo==="alta"||p.omitido?"":flujoPlanTag(p)}</td>
+      <td class="mono" style="white-space:nowrap">${esc(p.fecha)}</td><td>${esc(p.turno)}</td><td><b>${esc(p.linea)}</b></td><td class="mono">${esc(p.ensamble)}${p.pendiente?`<div><span class="pill p-warn" title="Pendiente de aprobación de Gerencia">${PEND_LABEL[p.pendiente.tipo]} pendiente</span></div>`:""}${p.original?`<div class="small muted" style="font-family:var(--f-body);white-space:nowrap">Rolado desde ${esc(p.original.fecha)} ${esc(p.original.turno)}</div>`:""}${p.items&&!p.fijo?`<div><span class="pill p-acc" title="Cargado desde la WO de BAAN: surte sus componentes">WO · ${p.items.length} comp.</span></div>`:""}${p.despuesDe?`<div class="small muted" style="font-family:var(--f-body)">Después de WO ${esc(planPorId(p.despuesDe)?.wo||"—")}</div>`:""}${p.fijo?`<div><span class="pill p-acc" title="${p.virtual?"Generado del ensamble fijo: UPH × horas libres del turno":"Turno de un ensamble fijo, guardado al iniciarlo o editarlo"}">Fijo</span>${p.omitido?' <span class="pill p-warn">No corre</span>':""}</div>`:""}${p.pendiente?.tipo==="alta"||p.omitido?"":flujoPlanTag(p)}</td>
       <td class="mono">${p.wo?esc(p.wo)+woInfo(p):'<span class="pill p-bad">Falta</span>'}</td><td class="num">${fmtN(p.cantidad)}</td><td class="num">${u?fmtN(u):'<span class="pill p-bad">Falta</span>'}</td><td class="num">${u?fmtN(p.cantidad/u,1):"—"}</td>
       <td>${hasB?'<span class="pill p-ok">Cargado</span>':'<span class="pill p-bad">Falta BOM</span>'}</td>
       <td>${startLabel(p)}</td>
@@ -128,6 +128,7 @@ function viewPlan(app){
   if(woB) woB.onclick=()=>{ recordar(); openPlanWo(); };
   document.getElementById("f-plan").onsubmit=async e=>{e.preventDefault();
     const p={fecha:ffv("p-fecha"),ensamble:ffv("p-ens"),wo:normWO(ffv("p-wo")),cantidad:Number(ffv("p-cant")),turno:ffv("p-turno"),linea:ffv("p-linea"),uph:Number(ffv("p-uph"))||null,arranque:"manual",creado:Date.now(),por:S.me.gafete};
+    if(/[,\s;]/.test(ffv("p-wo").trim())) return toast("Para varias WO usa el botón Cargar WO.");
     if(!validWO(p.wo)) return toast("Captura la WO del ensamble (letras y números, p. ej. CTI002647).");
     if(!planUph(p)) return toast(`Captura el UPH de ${p.ensamble}: con él se calcula el consumo de cada NP.`);
     const req=needsApproval(p);
@@ -475,22 +476,35 @@ async function recordarWo(wo,ens,qrdr,qdlv,items,uph){
   items.forEach(it=>{ const k=b.items.findIndex(x=>x.np===it.np); if(k>=0) Object.assign(b.items[k],{estacion:it.estacion,empaque:it.empaque,qtyPer:it.qtyPer}); else b.items.push(Object.assign({},it)); });
   if(uph&&!b.uph) b.uph=uph; await Store.set("bom",safeId(ens),b);
 }
+// Plan por WO. Con varias WO (separadas por coma o espacio) se cargan una por una y quedan en fila: cada una entra
+// sola al terminar la anterior.
 function openPlanWo(){
-  const f=S.sel.formPlan||{}, wo=normWO(f["p-wo"]||"");
-  if(!validWO(wo)) return toast("Escribe la WO.");
+  const f=S.sel.formPlan||{}, lista=String(f["p-wo"]||"").toUpperCase().split(/[\s,;]+/).map(normWO).filter(Boolean);
+  if(!lista.length) return toast("Escribe la WO.");
+  const malas=lista.filter(w=>!validWO(w)); if(malas.length) return toast("WO no válida: "+malas.join(", "));
+  if(new Set(lista).size<lista.length) return toast("Hay una WO repetida.");
   if(!f["p-linea"]) return toast("Elige la línea.");
-  woDialog({wo,linea:f["p-linea"],titulo:"Plan por WO",subtitulo:`${esc(f["p-fecha"]||S.sel.fecha)} · ${esc(f["p-turno"]||"")} · línea <b>${esc(f["p-linea"])}</b>`,
-    conCantidad:true,uphDef:f["p-uph"],boton:"Postear plan",
-    onListo:async({ens,qrdr,qdlv,items,cantidad,uph})=>{
-      const p={fecha:f["p-fecha"]||S.sel.fecha,turno:f["p-turno"]||Object.keys(cfg().turnos)[0],linea:f["p-linea"],ensamble:ens,wo,cantidad,uph,items,
-        baanWo:{qrdr,qdlv,actualizado:Date.now()},arranque:"manual",creado:Date.now(),por:S.me.gafete};
-      const req=needsApproval(p); if(req) p.pendiente=solicitud("alta");
-      p.historial=[histEntry(req?"solicitó alta":"alta",{origen:"WO de BAAN"})];
-      const ok=await safeWrite(async()=>{ await Store.set("plan",newId(),p); await recordarWo(wo,ens,qrdr,qdlv,items,uph); });
-      if(!ok) return false;
-      S.sel.formPlan=null; S.sel.fecha=p.fecha; document.getElementById("modal-root").innerHTML=""; render();
-      toast(req?`Enviado a aprobación de Gerencia: ${ens} (WO ${wo}) en ${p.linea}.`:`Posteado: ${ens} (WO ${wo}) en ${p.linea}, ${fmtN(cantidad)} pzs · ${items.length} componentes.`);
-      return true; }});
+  const cargar=(i,anterior,postedas)=>{
+    if(i>=lista.length){ S.sel.formPlan=null; render(); if(postedas.length>1) toast(`${postedas.length} WO en fila en ${f["p-linea"]}: ${postedas.join(" → ")}.`); return; }
+    const wo=lista[i];
+    woDialog({wo,linea:f["p-linea"],titulo:lista.length>1?`WO ${i+1} de ${lista.length}`:"Plan por WO",
+      subtitulo:`${esc(f["p-fecha"]||S.sel.fecha)} · ${esc(f["p-turno"]||"")} · línea <b>${esc(f["p-linea"])}</b>${anterior?` · entra al terminar <b class="mono">${esc(anterior.wo)}</b>`:""}`,
+      conCantidad:true,uphDef:f["p-uph"],boton:i<lista.length-1?"Postear y seguir":"Postear plan",
+      onCancelar:()=>{ if(postedas.length) toast(`Se postearon ${postedas.length} de ${lista.length} WO.`); },
+      onListo:async({ens,qrdr,qdlv,items,cantidad,uph})=>{
+        const id=newId();
+        const p={fecha:f["p-fecha"]||S.sel.fecha,turno:f["p-turno"]||Object.keys(cfg().turnos)[0],linea:f["p-linea"],ensamble:ens,wo,cantidad,uph,items,
+          baanWo:{qrdr,qdlv,actualizado:Date.now()},arranque:"manual",creado:Date.now(),por:S.me.gafete};
+        if(anterior) p.despuesDe=anterior.id;
+        const req=needsApproval(p); if(req) p.pendiente=solicitud("alta");
+        p.historial=[histEntry(req?"solicitó alta":"alta",{origen:"WO de BAAN"+(anterior?", después de "+anterior.wo:"")})];
+        const ok=await safeWrite(async()=>{ await Store.set("plan",id,p); await recordarWo(wo,ens,qrdr,qdlv,items,uph); });
+        if(!ok) return false;
+        S.plan[id]=Object.assign({_id:id},p); S.sel.fecha=p.fecha; document.getElementById("modal-root").innerHTML="";
+        toast(req?`Enviado a aprobación de Gerencia: ${ens} (WO ${wo}).`:`Posteado: ${ens} (WO ${wo}), ${fmtN(cantidad)} pzs.`);
+        cargar(i+1,{id,wo},[...postedas,wo]); return true; }});
+  };
+  cargar(0,null,[]);
 }
 
 // Resumen de la tabla del plan para su encabezado plegable: cuántos planes, cuántos hoy y cuántos pendientes.
