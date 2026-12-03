@@ -49,6 +49,7 @@ nav.tabs button[aria-current="page"]{opacity:1;border-left-color:var(--warn);bac
 nav.tabs button:hover{opacity:1;background:#ffffff0a}
 .who{display:grid;gap:6px;padding:14px 18px 0;border-top:1px solid #ffffff1f;font-size:13px;flex-shrink:0}
 .who .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .ver{justify-self:start;font-family:var(--f-mono);font-size:10px;opacity:.55}
 .who .role{justify-self:start;font-family:var(--f-mono);font-size:11px;padding:2px 6px;border:1px solid currentColor;border-radius:3px;opacity:.8}
 .who .acts{display:flex;gap:6px;flex-wrap:wrap}
 .who button{position:relative;display:inline-flex;align-items:center;gap:6px;background:transparent;color:var(--bar-ink);border:1px solid #ffffff40;border-radius:4px;padding:4px 10px;cursor:pointer;font-size:12.5px}
@@ -62,12 +63,12 @@ nav.tabs button:hover{opacity:1;background:#ffffff0a}
   .brand{padding:0 12px 0 17px;min-height:34px}
   .brand-t{min-width:200px}
   nav.tabs button{padding:10px 18px 10px 20px;white-space:nowrap}
-  .side .t,.brand .tag,.who .nm,.who .role{white-space:nowrap;transition:opacity .12s}
+  .side .t,.brand .tag,.who .nm,.who .role,.who .ver{white-space:nowrap;transition:opacity .12s}
   .brand h1{transition:opacity .12s}
   .side:not(:hover):not(:has(:focus-visible)) .who button .t{display:none}
   .side:not(:hover):not(:has(:focus-visible)) .who button{padding:6px 9px}
   .side:not(:hover):not(:has(:focus-visible)) .brand h1,.side:not(:hover):not(:has(:focus-visible)) .brand .tag,
-  .side:not(:hover):not(:has(:focus-visible)) .t,.side:not(:hover):not(:has(:focus-visible)) .who .nm,.side:not(:hover):not(:has(:focus-visible)) .who .role{opacity:0;pointer-events:none}
+  .side:not(:hover):not(:has(:focus-visible)) .t,.side:not(:hover):not(:has(:focus-visible)) .who .nm,.side:not(:hover):not(:has(:focus-visible)) .who .role,.side:not(:hover):not(:has(:focus-visible)) .who .ver{opacity:0;pointer-events:none}
   .side:not(:hover):not(:has(:focus-visible)) .tab-n{position:absolute;top:4px;left:38px;padding:0 5px;font-size:10px}
   .side:not(:hover):not(:has(:focus-visible)) .who .tab-n{top:-7px;left:auto;right:-8px}
   .who{padding:14px 12px 0 14px}

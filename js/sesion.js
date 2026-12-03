@@ -1,4 +1,11 @@
 /* ===================== Sesión y navegación ===================== */
+// Versión visible en el menú: «Escritorio 1.6.1» en el programa de escritorio, «Web» en el navegador.
+let _version=null;
+function versionApp(){
+  if(!window.slEscritorio) return "Web";
+  if(_version==null){ _version=""; window.slEscritorio.version().then(v=>{ _version=v||"?"; if(S.ready) render(true); }).catch(()=>{ _version="?"; }); }
+  return "Escritorio"+(_version?" "+_version:"");
+}
 // Cierra la sesión en este equipo aunque falle la red o Supabase no responda.
 async function logout(){
   if(logout.enCurso) return; logout.enCurso=true;
@@ -24,7 +31,7 @@ function render(soft){
   const nPend=Object.values(S.plan).filter(p=>p.pendiente).length;
   document.getElementById("tabs").innerHTML=tabs.map(t=>`<button data-tab="${t}" ${S.view===t?'aria-current="page"':""} title="${TAB_LABEL[t]}" aria-label="${TAB_LABEL[t]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TAB_ICON[t]}</svg><span class="t">${TAB_LABEL[t]}</span>${t==="plan"&&can.approve()&&nPend?`<span class="tab-n" title="${nPend} pendiente(s) de aprobación">${nPend}</span>`:""}</button>`).join("");
   const sinLeer=S.avisos.filter(a=>!a.leido).length, ic=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  document.getElementById("who").innerHTML=`<span class="nm" title="${esc(Store.email)}">${esc(S.me.nombre)}</span><span class="role">${esc(ROLES[S.me.rol].label)}</span>
+  document.getElementById("who").innerHTML=`<span class="nm" title="${esc(Store.email)}">${esc(S.me.nombre)}</span><span class="role">${esc(ROLES[S.me.rol].label)}</span><span class="ver" title="Versión de la app">${esc(versionApp())}</span>
     <div class="acts"><button id="avisos" title="Avisos" aria-label="Avisos${sinLeer?": "+sinLeer+" sin leer":""}">${ic('<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 003.4 0"/>')}<span class="t">Avisos</span>${sinLeer?`<span class="tab-n">${sinLeer}</span>`:""}</button>
     <button id="chpass" title="Cambiar contraseña" aria-label="Cambiar contraseña">${ic('<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>')}<span class="t">Contraseña</span></button>
     <button id="theme" title="Cambiar tema" aria-label="Cambiar a tema ${curTheme()==="dark"?"claro":"oscuro"}">${curTheme()==="dark"?ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>')+'<span class="t">Claro</span>':ic('<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>')+'<span class="t">Oscuro</span>'}</button>
