@@ -17,7 +17,7 @@ function predeterminados() {
 function leerCfg() {
   let c = {};
   try { c = JSON.parse(fs.readFileSync(archivoCfg(), "utf8")); } catch {}
-  return Object.assign({ servidor: "", base: "", auth: "windows", usuario: "", bom: "", inventario: "", linked: "", tablaWo: "" }, predeterminados(), c);
+  return Object.assign({ servidor: "", base: "", auth: "windows", usuario: "", bom: "", inventario: "", linked: "", tablaWo: "", tablaComp: "" }, predeterminados(), c);
 }
 function cfgPublica() {
   const c = leerCfg(); const out = Object.assign({}, c, { tienePassword: !!c.password }); delete out.password; return out;
@@ -30,7 +30,7 @@ const reWo = /^[A-Za-z0-9-]{3,20}$/;
 function validarCfg(c) {
   if (!reServidor.test(c.servidor || "")) return "Servidor inválido.";
   if (c.base && !reServidor.test(c.base)) return "Base inválida.";
-  for (const k of ["bom", "inventario", "linked", "tablaWo"]) {
+  for (const k of ["bom", "inventario", "linked", "tablaWo", "tablaComp"]) {
     const v = c[k] || ""; if (v && (!reObjeto.test(v) || v.includes("--"))) return `Nombre inválido en ${k}.`;
   }
   if (c.auth === "sql" && !c.usuario) return "Captura el usuario de SQL.";
@@ -186,6 +186,17 @@ async function consultaWo(c, lista) {
   const r = await ejecutar(c, `SELECT * FROM OPENQUERY(${c.linked}, '${interna}')`, {}, 1000, 180);
   return r.ok ? { ok: true, filas: aObjetos(r), usuario: r.usuario, ms: r.ms } : r;
 }
+// Componentes de una WO (plan por WO): ensamble (HEADER_ITEM), cada componente con su cantidad requerida para toda la orden
+// (T$QUNE), y la cantidad de la orden y lo ya construido del ensamble.
+async function consultaWoComp(c, wo) {
+  if (!c.linked || !c.tablaWo || !c.tablaComp) return { ok: false, error: "Falta configurar el servidor vinculado y las tablas de WO y de componentes (Ajustes → Conexión a SQL Server)." };
+  wo = String(wo || "").trim().toUpperCase(); if (!reWo.test(wo)) return { ok: false, error: "WO inválida." };
+  // OPENQUERY no acepta parámetros: la WO ya se validó (letras, números y guion).
+  const interna = `SELECT C.T$PDNO AS WO, W.T$MITM AS HEADER_ITEM, C.T$SITM AS COMPONENT_ITEM, C.T$QUNE AS QTY_REQUERIDA, W.T$QDLV AS QTY_CONSTRUIDA, W.T$QRDR AS QTY_ORDEN`
+    + ` FROM ${c.tablaComp} C INNER JOIN ${c.tablaWo} W ON C.T$PDNO = W.T$PDNO WHERE C.T$PDNO = ''${wo}''`;
+  const r = await ejecutar(c, `SELECT * FROM OPENQUERY(${c.linked}, '${interna}')`, {}, 3000, 180);
+  return r.ok ? { ok: true, filas: aObjetos(r), usuario: r.usuario, ms: r.ms } : r;
+}
 async function consultaInventario(c, nps) {
   if (!c.inventario) return { ok: false, error: "Falta configurar el procedimiento de inventario." };
   const lista = [...new Set((nps || []).map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 20000);
@@ -205,7 +216,7 @@ function registrar(log) {
       servidor: String(nueva.servidor || "").trim(), base: String(nueva.base || "").trim(),
       auth: nueva.auth === "sql" ? "sql" : "windows", usuario: String(nueva.usuario || "").trim(),
       bom: String(nueva.bom || "").trim(), inventario: String(nueva.inventario || "").trim(),
-      linked: String(nueva.linked || "").trim(), tablaWo: String(nueva.tablaWo || "").trim(),
+      linked: String(nueva.linked || "").trim(), tablaWo: String(nueva.tablaWo || "").trim(), tablaComp: String(nueva.tablaComp || "").trim(),
     });
     if (nueva.password) sig.password = cifrar(String(nueva.password));
     if (sig.auth === "windows") { delete sig.password; }
@@ -223,6 +234,7 @@ function registrar(log) {
   trabajo("sql:bom", consultaBom);
   trabajo("sql:wo", consultaWo);
   trabajo("sql:inventario", consultaInventario);
+  trabajo("sql:woComp", consultaWoComp);
   ipcMain.handle("sql:probar", async (e, cual, p) => {
     const c = leerCfg(); const err = validarCfg(c); if (err) return { ok: false, error: err };
     const q = consultaPrueba(cual, c, p || {}); if (q.error) return { ok: false, error: q.error };

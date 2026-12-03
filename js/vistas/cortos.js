@@ -29,10 +29,10 @@ async function calcularCortos(o){
     return pools[np]={banco:aB.reduce((n,w)=>n+(Number(x[w])||0),0),local:aL.reduce((n,w)=>n+(Number(x[w])||0),0),otros}; };
   const mats={}, filasPlan=[];
   planes.forEach(p=>{
-    const b=bomDe(p.ensamble), r={p,estado:"cubre",nivel:0,cortos:[],puede:Number(p.cantidad)||0,sinBom:!b};
-    if(!b){ r.estado="sinbom"; filasPlan.push(r); return; }
+    const lista=itemsDePlan(p), r={p,estado:"cubre",nivel:0,cortos:[],puede:Number(p.cantidad)||0,sinBom:!lista};
+    if(!lista){ r.estado="sinbom"; filasPlan.push(r); return; }
     // Por NP (sumando sus estaciones): cantidad por unidad, requerido y entregado.
-    const porNp={}; (b.items||[]).forEach(it=>{ if(esEnsamble(it.np)) return; const q=Number(it.qtyPer)||1;
+    const porNp={}; lista.forEach(it=>{ if(esEnsamble(it.np)) return; const q=Number(it.qtyPer)||1;
       const x=porNp[it.np]=porNp[it.np]||{np:it.np,desc:it.desc||"",qpu:0,entregado:entregado[p._id+"|"+it.np]||0}; x.qpu+=q; });
     Object.values(porNp).forEach(x=>{
       const total=Math.ceil((Number(p.cantidad)||0)*x.qpu), req=Math.max(0,total-x.entregado), pl=pool(x.np);

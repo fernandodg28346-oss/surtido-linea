@@ -87,7 +87,7 @@ function viewPlan(app){
     <form id="f-plan" class="row">
       <div class="fld"><label for="p-fecha">Fecha</label><input type="date" id="p-fecha" value="${S.sel.fecha}" required></div>
       <div class="fld"><label for="p-ens">Ensamble</label><input id="p-ens" class="w-m" list="dl-ens" required><datalist id="dl-ens">${ens.map(e=>`<option value="${esc(e)}">`).join("")}</datalist></div>
-      <div class="fld"><label for="p-wo">WO</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input id="p-wo" class="w-s" required autocomplete="off" style="text-transform:uppercase" title="Work order del ensamble">${sqlEscritorio()?'<button type="button" class="btn ghost" id="p-wo-baan" title="Trae de BAAN el ensamble y lo que falta por correr de la WO">BAAN</button>':""}</div></div>
+      <div class="fld"><label for="p-wo">WO</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input id="p-wo" class="w-s" required autocomplete="off" style="text-transform:uppercase" title="Work order del ensamble">${sqlEscritorio()?'<button type="button" class="btn pri" id="p-wo-baan" title="Trae de BAAN el ensamble y sus componentes, y lo postea con lo que falta por surtir">Cargar WO</button>':""}</div></div>
       <div class="fld"><label for="p-cant">Cantidad</label><input id="p-cant" type="number" min="1" class="w-s" required></div>
       <div class="fld"><label for="p-turno">Turno</label><select id="p-turno">${Object.keys(c.turnos).map(t=>`<option>${t}</option>`).join("")}</select></div>
       <div class="fld"><label for="p-linea">Línea</label>${lineField("p-linea","")}</div>
@@ -97,7 +97,7 @@ function viewPlan(app){
   <div class="panel"><div class="tbl-wrap"><table>
     <thead><tr><th>Fecha</th><th>Turno</th><th>Línea</th><th>Ensamble</th><th>WO</th><th class="num">Cantidad</th><th class="num">UPH</th><th class="num">Horas</th><th>BOM</th><th>Arranque</th>${ed?"<th></th>":""}</tr></thead>
     <tbody>${rows.length?rows.map(p=>{const u=planUph(p),hasB=!!S.bom[safeId(p.ensamble)];return`<tr${p.pendiente?.tipo==="alta"||p.omitido?' style="opacity:.6"':""}>
-      <td class="mono" style="white-space:nowrap">${esc(p.fecha)}</td><td>${esc(p.turno)}</td><td><b>${esc(p.linea)}</b></td><td class="mono">${esc(p.ensamble)}${p.pendiente?`<div><span class="pill p-warn" title="Pendiente de aprobación de Gerencia">${PEND_LABEL[p.pendiente.tipo]} pendiente</span></div>`:""}${p.original?`<div class="small muted" style="font-family:var(--f-body);white-space:nowrap">Rolado desde ${esc(p.original.fecha)} ${esc(p.original.turno)}</div>`:""}${p.fijo?`<div><span class="pill p-acc" title="${p.virtual?"Generado del ensamble fijo: UPH × horas libres del turno":"Turno de un ensamble fijo, guardado al iniciarlo o editarlo"}">Fijo</span>${p.omitido?' <span class="pill p-warn">No corre</span>':""}</div>`:""}${p.pendiente?.tipo==="alta"||p.omitido?"":flujoPlanTag(p)}</td>
+      <td class="mono" style="white-space:nowrap">${esc(p.fecha)}</td><td>${esc(p.turno)}</td><td><b>${esc(p.linea)}</b></td><td class="mono">${esc(p.ensamble)}${p.pendiente?`<div><span class="pill p-warn" title="Pendiente de aprobación de Gerencia">${PEND_LABEL[p.pendiente.tipo]} pendiente</span></div>`:""}${p.original?`<div class="small muted" style="font-family:var(--f-body);white-space:nowrap">Rolado desde ${esc(p.original.fecha)} ${esc(p.original.turno)}</div>`:""}${p.items&&!p.fijo?`<div><span class="pill p-acc" title="Cargado desde la WO de BAAN: surte sus componentes">WO · ${p.items.length} comp.</span></div>`:""}${p.fijo?`<div><span class="pill p-acc" title="${p.virtual?"Generado del ensamble fijo: UPH × horas libres del turno":"Turno de un ensamble fijo, guardado al iniciarlo o editarlo"}">Fijo</span>${p.omitido?' <span class="pill p-warn">No corre</span>':""}</div>`:""}${p.pendiente?.tipo==="alta"||p.omitido?"":flujoPlanTag(p)}</td>
       <td class="mono">${p.wo?esc(p.wo)+woInfo(p):'<span class="pill p-bad">Falta</span>'}</td><td class="num">${fmtN(p.cantidad)}</td><td class="num">${u?fmtN(u):'<span class="pill p-bad">Falta</span>'}</td><td class="num">${u?fmtN(p.cantidad/u,1):"—"}</td>
       <td>${hasB?'<span class="pill p-ok">Cargado</span>':'<span class="pill p-bad">Falta BOM</span>'}</td>
       <td>${startLabel(p)}</td>
@@ -121,17 +121,9 @@ function viewPlan(app){
   if(S.sel.formPlan) CAMPOS.forEach(id=>{ const el=document.getElementById(id), v=S.sel.formPlan[id]; if(el&&v!=null&&v!=="") el.value=v; });
   const recordar=()=>{ S.sel.formPlan={}; CAMPOS.forEach(id=>{ const el=document.getElementById(id); if(el) S.sel.formPlan[id]=el.value; }); };
   fp.addEventListener("input",recordar); fp.addEventListener("change",recordar);
-  // Traer de BAAN la WO capturada: ensamble y, si no hay cantidad, lo que falta por correr.
+  // Cargar el plan por WO (escritorio): trae de BAAN el ensamble y sus componentes; fecha, turno, línea y UPH del formulario.
   const woB=document.getElementById("p-wo-baan");
-  if(woB) woB.onclick=async()=>{ const wo=normWO(ffv("p-wo")); if(!validWO(wo)) return toast("Escribe la WO.");
-    woB.disabled=true; woB.textContent="…";
-    recordar();
-    const r=await actualizarWos([wo]); const bt=document.getElementById("p-wo-baan"); if(bt){ bt.disabled=false; bt.textContent="BAAN"; }
-    if(!r.ok) return toast("BAAN: "+r.error); if(r.faltan.length) return toast(`La WO ${wo} no se encontró en BAAN.`);
-    const w=woBaan(wo)||{}; const f=S.sel.formPlan=S.sel.formPlan||{};
-    if(w.item&&!f["p-ens"]) f["p-ens"]=w.item; if(!f["p-cant"]) f["p-cant"]=String(porCorrer(w)||"");
-    CAMPOS.forEach(id=>{ const el=document.getElementById(id); if(el&&f[id]) el.value=f[id]; });
-    toast(`WO ${wo}: ${w.item} · orden ${fmtN(w.qrdr)} · entregado ${fmtN(w.qdlv)} · por correr ${fmtN(porCorrer(w))}.`); };
+  if(woB) woB.onclick=()=>{ recordar(); openPlanWo(); };
   document.getElementById("f-plan").onsubmit=async e=>{e.preventDefault();
     const p={fecha:ffv("p-fecha"),ensamble:ffv("p-ens"),wo:normWO(ffv("p-wo")),cantidad:Number(ffv("p-cant")),turno:ffv("p-turno"),linea:ffv("p-linea"),uph:Number(ffv("p-uph"))||null,arranque:"manual",creado:Date.now(),por:S.me.gafete};
     if(!validWO(p.wo)) return toast("Captura la WO del ensamble (letras y números, p. ej. CTI002647).");
@@ -393,4 +385,77 @@ function woInfo(p){
     <span class="muted">BAAN ${fmtN(w.qrdr)} · entregado ${fmtN(w.qdlv)} ·</span> por correr <b>${fmtN(d)}</b></div>
     ${mas?`<span class="pill p-warn" title="La cantidad del plan es mayor que lo que falta por correr de la WO">Plan &gt; por correr</span>`:""}
     ${w.item&&w.item!==p.ensamble?'<span class="pill p-warn" title="El ensamble de la WO en BAAN es otro">Otro ensamble en BAAN</span>':""}`;
+}
+
+/* ---------- Plan por WO (escritorio) ----------
+   La WO trae de BAAN el ensamble (HEADER_ITEM), la cantidad de la orden y lo ya construido, y cada componente con su
+   cantidad requerida para toda la orden (T$QUNE). Por unidad = requerida ÷ orden; lo que falta por surtir de cada
+   componente = requerida − construido × por unidad. El plan guarda sus componentes (items) con la estación y el máximo
+   en estación (capacidad: cada surtido llena hasta ahí y se repone en el punto de reorden); estación y máximo se
+   recuerdan en el BOM del ensamble para la próxima WO. */
+async function openPlanWo(){
+  const f=S.sel.formPlan||{}, wo=normWO(f["p-wo"]||"");
+  if(!validWO(wo)) return toast("Escribe la WO.");
+  if(!f["p-linea"]) return toast("Elige la línea.");
+  const root=document.getElementById("modal-root");
+  root.innerHTML=`<div class="scrim"><div class="panel modal"><div class="pb muted">Consultando la WO ${esc(wo)} en BAAN…</div></div></div>`;
+  const r=await sqlEscritorio().woComp(wo);
+  if(!r.ok){ root.innerHTML=""; return toast("BAAN: "+r.error); }
+  if(!r.filas.length){ root.innerHTML=""; return toast(`La WO ${wo} no tiene componentes en BAAN.`); }
+  const t=v=>String(v??"").trim(), f0=r.filas[0];
+  const ens=t(f0.HEADER_ITEM), qrdr=Number(f0.QTY_ORDEN)||0, qdlv=Number(f0.QTY_CONSTRUIDA)||0, delta=Math.max(0,qrdr-qdlv);
+  const comp={}; r.filas.forEach(x=>{ const np=t(x.COMPONENT_ITEM); if(!np) return; comp[np]=(comp[np]||0)+(Number(x.QTY_REQUERIDA)||0); });
+  const bom=S.bom[safeId(ens)], previo=np=>(bom?.items||[]).find(it=>it.np===np)||Object.values(S.bom).flatMap(b=>b.items||[]).find(it=>it.np===np)||null;
+  const filas=Object.entries(comp).sort((a,b)=>ordenNum(a[0],b[0])).map(([np,req])=>{ const pv=previo(np), qpu=qrdr?req/qrdr:0;
+    return {np,req,qpu,falta:Math.max(0,Math.ceil(req-qdlv*qpu)),est:pv?.estacion||"",max:pv?.empaque||"",desc:pv?.desc||"",sub:esEnsamble(np)}; });
+  const ests=estacionesCat(f["p-linea"]).length?estacionesCat(f["p-linea"]):estacionesCat();
+  const uphDef=Number(f["p-uph"])||Number(bom?.uph)||"";
+  const estSel=(i,v)=>ests.length?`<select data-wo-est="${i}"><option value="">Elige…</option>${[...new Set([...ests,v].filter(Boolean))].map(e=>`<option ${e===v?"selected":""}>${esc(e)}</option>`).join("")}</select>`:`<input data-wo-est="${i}" value="${esc(v)}" class="w-xs">`;
+  root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="pw-t" style="width:min(1000px,100%)">
+    <div class="ph"><div><h3 id="pw-t">Plan por WO · <span class="mono">${esc(wo)}</span></h3><span class="muted small">${esc(f["p-fecha"]||S.sel.fecha)} · ${esc(f["p-turno"]||"")} · línea <b>${esc(f["p-linea"])}</b></span></div><button class="btn ghost" id="pw-x">Cancelar</button></div>
+    <div class="pb">
+      <div class="note"><b class="mono">${esc(ens)}</b> · orden <b>${fmtN(qrdr)}</b> · construido <b>${fmtN(qdlv)}</b> · por correr <b>${fmtN(delta)}</b></div>
+      <div class="row"><div class="fld"><label for="pw-cant">Cantidad a planear</label><input id="pw-cant" type="number" min="1" class="w-s" value="${delta||""}"></div>
+        <div class="fld"><label for="pw-uph">UPH</label><input id="pw-uph" type="number" min="1" class="w-xs" value="${esc(uphDef)}"></div>
+        <span class="small muted" style="align-self:flex-end">Lo que falta por surtir sale de requerida − construido × por unidad; con otra cantidad se recalcula.</span></div>
+      <div class="tbl-wrap" style="max-height:50vh"><table class="bb-tabla"><thead><tr><th></th><th>Componente</th><th class="num">Requerida WO</th><th class="num">Por unidad</th><th class="num">Falta surtir</th><th>Estación</th><th class="num" title="Capacidad de la estación: cada surtido llena hasta aquí">Máximo en estación</th></tr></thead>
+      <tbody>${filas.map((x,i)=>`<tr><td><input type="checkbox" data-wo-inc="${i}" checked aria-label="Incluir ${esc(x.np)}"></td>
+        <td class="mono">${esc(x.np)}${x.sub?' <span class="pill p-acc" title="Tiene BOM en la app: se produce en otra línea">Subensamble</span>':""}${x.desc?`<div class="small muted" style="font-family:var(--f-body)">${esc(x.desc)}</div>`:""}</td>
+        <td class="num">${fmtN(x.req,2)}</td><td class="num">${fmtN(x.qpu,4)}</td><td class="num" data-wo-falta="${i}">${fmtN(x.falta)}</td>
+        <td>${estSel(i,x.est)}</td><td class="num"><input type="number" min="1" data-wo-max="${i}" value="${esc(x.max)}" class="w-xs" placeholder="—"></td></tr>`).join("")}</tbody></table></div>
+      <p class="small muted">La estación y el máximo no vienen de BAAN: se toman del BOM del ensamble y lo que captures aquí se guarda para la próxima WO. Sin máximo, la estación guarda 1 h de consumo.</p>
+      <div class="err" id="pw-err"></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn pri" id="pw-ok">Postear plan</button></div>
+    </div></div></div>`;
+  const close=()=>root.innerHTML="", err=m=>{ document.getElementById("pw-err").textContent=m; };
+  document.getElementById("pw-x").onclick=close;
+  // Al cambiar la cantidad a planear, lo que falta por surtir es cantidad × por unidad.
+  const cantEl=document.getElementById("pw-cant");
+  cantEl.oninput=()=>{ const c=Number(cantEl.value)||0; filas.forEach((x,i)=>{ const el=root.querySelector(`[data-wo-falta="${i}"]`); if(el) el.textContent=fmtN(c===delta?x.falta:Math.ceil(c*x.qpu)); }); };
+  document.getElementById("pw-ok").onclick=async e=>{
+    const cantidad=Math.round(Number(cantEl.value)), uph=Number(document.getElementById("pw-uph").value)||null, v=(a,i)=>root.querySelector(`[${a}="${i}"]`);
+    if(!(cantidad>0)) return err("Captura la cantidad a planear.");
+    if(!uph&&!Number(bom?.uph)) return err(`Captura el UPH de ${ens}: con él se calcula cuándo surtir.`);
+    const items=[], sinEst=[];
+    filas.forEach((x,i)=>{ if(!v("data-wo-inc",i).checked) return; const est=String(v("data-wo-est",i).value||"").trim(), max=Number(v("data-wo-max",i).value)||null;
+      if(!est) sinEst.push(x.np); items.push({np:x.np,desc:x.desc,estacion:est,qtyPer:x.qpu||1,empaque:max}); });
+    if(!items.length) return err("Marca al menos un componente.");
+    if(sinEst.length) return err(`Asigna estación a ${sinEst.length} componente${sinEst.length>1?"s":""}: ${sinEst.slice(0,6).join(", ")}${sinEst.length>6?"…":""}.`);
+    const p={fecha:f["p-fecha"]||S.sel.fecha,turno:f["p-turno"]||Object.keys(cfg().turnos)[0],linea:f["p-linea"],ensamble:ens,wo,cantidad,uph,items,
+      baanWo:{qrdr,qdlv,actualizado:Date.now()},arranque:"manual",creado:Date.now(),por:S.me.gafete};
+    const req=needsApproval(p); if(req) p.pendiente=solicitud("alta");
+    p.historial=[histEntry(req?"solicitó alta":"alta",{origen:"WO de BAAN"})];
+    e.target.disabled=true;
+    const ok=await safeWrite(async()=>{
+      await Store.set("plan",newId(),p);
+      await Store.set("baan","wo__"+safeId(wo),{pdno:wo,item:ens,qrdr,qdlv,actualizado:Date.now(),por:S.me?.nombre||""});
+      // Recordar estación y máximo en el BOM del ensamble (si se puede editar el BOM).
+      if(can.editBom()){ const b=Object.assign({ensamble:ens,uph:null,items:[]},bom?JSON.parse(JSON.stringify(bom)):{});
+        items.forEach(it=>{ const k=b.items.findIndex(x=>x.np===it.np); if(k>=0) Object.assign(b.items[k],{estacion:it.estacion,empaque:it.empaque,qtyPer:it.qtyPer}); else b.items.push(Object.assign({},it)); });
+        if(uph&&!b.uph) b.uph=uph; await Store.set("bom",safeId(ens),b); }
+    });
+    if(!ok){ e.target.disabled=false; return; }
+    S.sel.formPlan=null; S.sel.fecha=p.fecha; close(); render();
+    toast(req?`Enviado a aprobación de Gerencia: ${ens} (WO ${wo}) en ${p.linea}.`:`Posteado: ${ens} (WO ${wo}) en ${p.linea}, ${fmtN(cantidad)} pzs · ${items.length} componentes.`);
+  };
 }

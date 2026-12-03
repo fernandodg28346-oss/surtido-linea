@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld("slEscritorio", {
     bom: (tla) => ipcRenderer.invoke("sql:bom", tla),
     wo: (lista) => ipcRenderer.invoke("sql:wo", lista),
     inventario: (nps) => ipcRenderer.invoke("sql:inventario", nps),
+    woComp: (wo) => ipcRenderer.invoke("sql:woComp", wo),
   },
 });

@@ -28,12 +28,14 @@ function timeline(p,start){
       if(T>t) m+=T-t; return m/60000; }
   };
 }
+// Materiales de un plan: los componentes de su WO (plan cargado desde BAAN) o, si no, el BOM del ensamble.
+function itemsDePlan(p){ return Array.isArray(p.items)?p.items:(S.bom[safeId(p.ensamble)]?.items||null); }
 function computeItems(p){
-  const b=S.bom[safeId(p.ensamble)]; if(!b) return {error:"Sin BOM para el ensamble "+p.ensamble, items:[]};
+  const lista=itemsDePlan(p); if(!lista) return {error:"Sin BOM para el ensamble "+p.ensamble, items:[]};
   const uph=planUph(p); if(!uph) return {error:"Falta UPH en el plan para "+p.ensamble, items:[]};
   const start=planStart(p); if(!start) return {waiting:true, items:[]};
   const pct=cfg().pct/100, tl=timeline(p,start.getTime());
-  const items=(b.items||[]).map(it=>{
+  const items=lista.map(it=>{
     const est=String(it.estacion||"—"), qpu=Number(it.qtyPer)||1, rate=uph*qpu;
     const cap=Number(it.empaque)>0?Number(it.empaque):Math.ceil(rate);
     const rop=Math.ceil(cap*pct), repl=Math.max(1,cap-rop);
