@@ -39,10 +39,15 @@ const PRIVS=[
   {k:"approve",g:"Acciones",l:"Aprobar cambios al plan y modificarlo sin aprobación",tab:"plan"},
   {k:"editBom",g:"Acciones",l:"Editar BOM",tab:"bom"},
   {k:"confirm",g:"Acciones",l:"Confirmar surtidos",tab:"surtido"},
-  {k:"ops",g:"Acciones",l:"Paros, reconteos e inicio de ensamble",tab:"surtido"}
+  {k:"ops",g:"Acciones",l:"Paros, reconteos e inicio de ensamble",tab:"surtido"},
+  {k:"fijos",g:"Acciones",l:"Agregar y cambiar ensambles fijos",tab:"plan"},
+  {k:"baan",g:"Acciones",l:"Consultar BAAN (Actualizar de BAAN, Cargar WO, Traer BOM)"},
+  {k:"validar",g:"Acciones",l:"Validar estaciones (modelo de cobertura por validación)"},
+  {k:"mover",g:"Acciones",l:"Confirmar movimientos de material (rutas)",tab:"surtido"}
 ];
 const ROLES_CONFIG=["planeador","gerente","materialista","lider","supervisor"];
-const PERM_DEFAULT={editPlan:["planeador","gerente"],approve:["gerente"],editBom:["planeador"],confirm:["materialista","lider"],ops:["planeador","materialista","lider"]};
+const PERM_DEFAULT={editPlan:["planeador","gerente"],approve:["gerente"],editBom:["planeador"],confirm:["materialista","lider"],ops:["planeador","materialista","lider"],
+  fijos:["planeador","gerente"],baan:["planeador","gerente"],validar:["materialista","lider"],mover:["materialista","lider"]};
 const TAB_ORDER=["surtir","lineas","surtido","plan","cortos","upl","bom","metricas"];
 function defaultPerms(rol){
   const o={}; PRIVS.forEach(p=>{ o[p.k]=p.k.startsWith("tab:")?ROLES[rol].tabs.includes(p.k.slice(4)):PERM_DEFAULT[p.k].includes(rol); }); return o;
@@ -63,6 +68,12 @@ const can={
   confirm:()=>perm(S.me?.rol,"confirm"),
   // Paros de línea, reconteos y arranque de ensambles.
   ops:()=>perm(S.me?.rol,"ops"),
+  // Agregar y cambiar ensambles fijos (cambios dentro del plazo siguen requiriendo aprobación).
+  fijos:()=>perm(S.me?.rol,"fijos"),
+  // Consultas a BAAN desde el escritorio (solo si además es la versión de escritorio).
+  baan:()=>perm(S.me?.rol,"baan")&&!!window.slEscritorio?.sql,
+  validar:()=>perm(S.me?.rol,"validar"),
+  mover:()=>perm(S.me?.rol,"mover"),
   admin:()=>S.me?.rol==="admin"
 };
 

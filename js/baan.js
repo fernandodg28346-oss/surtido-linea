@@ -89,7 +89,8 @@ function materialDelPlan(){
 const fmtCuando=ms=>ms?new Date(ms).toLocaleString("es-MX",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—";
 // Panel del plan y aviso de Surtido.
 function materialPanel(){
-  const m=materialDelPlan(), esc_=sqlEscritorio()&&can.editPlan();
+  if(!coberturaBaan()) return "";
+  const m=materialDelPlan(), esc_=can.baan();
   if(!m.inv&&!esc_) return "";
   const viejo=m.inv&&Date.now()-m.inv.actualizado>2*3600000;
   const res=!m.inv?'<span class="muted small">Sin inventario</span>':!m.alms.length?'<span class="pill p-warn">Elige almacenes</span>'
@@ -107,6 +108,7 @@ function materialPanel(){
   `,'style="margin-bottom:16px"');
 }
 function avisoMaterial(){
+  if(!coberturaBaan()) return "";
   const m=materialDelPlan(); if(!m.inv||!m.alms.length||(!m.faltantes.length&&!m.delLocal.length)) return "";
   const lista=(l,f)=>l.slice(0,6).map(x=>`<span class="mono">${esc(x.np)}</span> (${f(x)})`).join(", ")+(l.length>6?"…":"");
   return `${m.faltantes.length?`<div class="note" style="margin-bottom:12px;border-color:var(--bad)"><b style="color:var(--bad)">Material insuficiente:</b> ${m.faltantes.length} NP no alcanza${m.faltantes.length>1?"n":""} hasta ${esc(fmtT(m.horizonte))} ni con el almacén local — ${lista(m.faltantes,x=>"faltan "+fmtN(x.falta))}. Detalle en Plan de producción.</div>`:""}

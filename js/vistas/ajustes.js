@@ -31,6 +31,7 @@ function viewAjustes(app){
         <td>${(x.estaciones||[]).length?[...x.estaciones].sort((a,b)=>ordenNum(a.nombre,b.nombre)).map(e=>`<span class="ct-est" style="padding-right:10px">${esc(e.nombre)}</span>`).join(" "):'<span class="muted small">Sin estaciones</span>'}</td><td class="num">${x.paralelo?'<span class="pill p-acc" title="Corre varios ensambles a la vez">Varios a la vez</span> ':""}${Number(x.operadores)>0?fmtN(x.operadores):'<span class="pill p-warn">Falta</span>'}</td><td class="num">${enPlan(x.nombre)}</td></tr>`).join("")
         :`<tr><td colspan="4" class="empty">${lineas.length?"Ninguna línea coincide con la búsqueda.":"Aún no hay líneas. Agrégalas en Líneas → Layout → Editar layout. Mientras el catálogo esté vacío, la línea del plan se escribe a mano."}</td></tr>`}</tbody></table></div></div>
   </div>
+  ${medicionPanel()}
   ${permisosPanel()}
   ${inventarioPanel()}
   ${sqlPanel()}`;
@@ -38,6 +39,8 @@ function viewAjustes(app){
     const turnos={}; Object.keys(c.turnos).forEach(t=>turnos[t]={inicio:ffv(`c-${t}-i`),fin:ffv(`c-${t}-f`)});
     const pct=Math.max(20,Number(ffv("c-pct"))||20);
     if(await safeWrite(()=>Store.set("config","general",{pct,tolerancia:Number(ffv("c-tol"))||0,anticipacionHoras:Math.max(0,Number(ffv("c-ant"))||0),turnos}))) toast("Parámetros guardados");};
+  bindPlegables(app);
+  bindMedicion(app);
   bindPermisos(app);
   bindSql(app);
   bindInventario(app);
@@ -100,4 +103,24 @@ function bindPermisos(app){
     if(sin.length) confirmBox(`${sin.map(r=>ROLES[r].label).join(", ")} quedará${sin.length>1?"n":""} sin pestañas y no podrá${sin.length>1?"n":""} entrar a la app. ¿Guardar de todos modos?`,"Guardar",go);
     else go();
   };
+}
+
+// Modelos de medición (sl_config "medicion"): cobertura por BAAN y el toque del materialista (gafete o validación).
+function medicionPanel(){
+  const m=medicion();
+  const op=(v,t,d)=>`<label class="fm-np"><input type="radio" name="md-toque" value="${v}" ${m.toque===v?"checked":""}> <span><b>${t}</b><br><span class="muted small">${d}</span></span></label>`;
+  return plegable("aj-medicion","","<h3>Modelos de medición</h3>",`<span class="pill p-acc">${m.toque==="validacion"?"Cobertura por validación":"Surtido por gafete"}</span>${m.baan?'<span class="pill p-ok">BAAN</span>':""}`,
+  `<div class="pb"><form id="f-med" class="stack">
+    <label class="fm-np"><input type="checkbox" id="md-baan" ${m.baan?"checked":""}> <span><b>Modelo de cobertura por BAAN</b><br><span class="muted small">Compara el inventario de BAAN contra el plan: «Material para el plan», avisos en Surtido y Cortos.</span></span></label>
+    <div class="muted small" style="margin-top:6px">Toque del materialista (elige uno):</div>
+    ${op("gafete","Modelo de surtido por gafete","Cada surtido se confirma con el gafete de quien recibe («Entregado»).")}
+    ${op("validacion","Modelo de cobertura por validación","El materialista revisa la estación completa y toca «Todo bien» o «Falta material». No se confirma pieza por pieza.")}
+    <div class="row"><div class="fld"><label for="md-cada">Validar cada (minutos)</label><input id="md-cada" type="number" min="5" step="5" value="${m.cadaMin}" class="w-xs"></div></div>
+    <button class="btn pri">Guardar modelos</button></form></div>`,'style="margin-top:16px"');
+}
+function bindMedicion(app){
+  const f=document.getElementById("f-med"); if(!f) return;
+  f.onsubmit=async e=>{ e.preventDefault();
+    const toque=f.querySelector('[name="md-toque"]:checked')?.value||"gafete", cadaMin=Math.max(5,Math.round(Number(ffv("md-cada"))||60));
+    if(await safeWrite(()=>Store.set("config","medicion",{baan:document.getElementById("md-baan").checked,toque,cadaMin}))) toast("Modelos de medición guardados."); };
 }

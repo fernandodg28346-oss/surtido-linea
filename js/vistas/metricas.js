@@ -118,7 +118,7 @@ function viewMetricas(app){
       <td>${e.fin?`Hasta ${fmtT(new Date(e.fin))} · ${ago((e.fin-e.inicio)/60000)}`:`<b style="color:var(--warn)">En curso</b> · ${ago((now-e.inicio)/60000)}`}</td><td>${esc(e.motivo||"")}</td><td>${esc(e.porNombre||"")}</td></tr>`
       :`<tr><td class="mono">${(varios?fmtDia(e.fecha)+" ":"")+fmtT(new Date(e.ts))}</td><td><span class="pill p-acc">Reconteo</span></td><td>${esc(e.linea)}</td>
       <td><span class="mono">${esc(e.estacion)} · ${esc(e.np)}</span> · ${fmtN(e.cantidad)} pzs (esperado ≈ ${fmtN(e.esperado)})</td><td>${esc(e.motivo||"")}</td><td>${esc(e.porNombre||"")}</td></tr>`).join("")
-      :`<tr><td colspan="6" class="empty">Sin paros ni reconteos en el periodo.</td></tr>`}</tbody></table></div></div>`;
+      :`<tr><td colspan="6" class="empty">Sin paros ni reconteos en el periodo.</td></tr>`}</tbody></table></div></div>`+panelValidaciones(src,dias,M,varios);
   bindMetricas(M);
 }
 function bindMetricas(M){
@@ -132,4 +132,17 @@ function bindMetricas(M){
   on("m-linea",v=>M.linea=v);
   on("rp-tipo",v=>M.rep=v);
   document.querySelectorAll("[data-sub]").forEach(b=>b.onclick=()=>{ M.sub=b.dataset.sub; render(); });
+}
+
+// Validaciones de estación (modelo de cobertura por validación): por línea y la bitácora de faltantes.
+function panelValidaciones(src,dias,M,varios){
+  const vs=Object.values(src.eventos).filter(e=>e.tipo==="validacion"&&dias.includes(e.fecha)&&(!S.sel.turno||e.turno===S.sel.turno)&&(!M.linea||e.linea===M.linea)).sort((a,b)=>b.ts-a.ts);
+  if(!vs.length&&!modoValidacion()) return "";
+  const g={}; vs.forEach(v=>{ const x=g[v.linea]=g[v.linea]||{n:0,ok:0,falta:0}; x.n++; v.ok?x.ok++:x.falta++; });
+  const faltas=vs.filter(v=>!v.ok);
+  return `<div class="panel" style="margin-top:16px"><div class="ph"><h3>Validaciones de estación</h3><span class="muted small">${vs.length} ${vs.length===1?"validación":"validaciones"} · ${faltas.length} con falta de material</span></div><div class="tbl-wrap"><table>
+    <thead><tr><th>Línea</th><th class="num">Validaciones</th><th class="num">Todo bien</th><th class="num">Falta material</th></tr></thead>
+    <tbody>${Object.keys(g).length?Object.entries(g).sort((a,b)=>ordenNum(a[0],b[0])).map(([l,x])=>`<tr><td><b>${esc(l)}</b></td><td class="num">${x.n}</td><td class="num">${x.ok}</td><td class="num">${x.falta}</td></tr>`).join(""):'<tr><td colspan="4" class="empty">Sin validaciones en el periodo.</td></tr>'}</tbody></table></div>
+    ${faltas.length?`<div class="tbl-wrap"><table><thead><tr><th>Hora</th><th>Línea</th><th>Estación</th><th>Faltaba</th><th>Registró</th></tr></thead>
+    <tbody>${faltas.slice(0,100).map(v=>`<tr><td class="mono">${(varios?fmtDia(v.fecha)+" ":"")+fmtT(new Date(v.ts))}</td><td>${esc(v.linea)}</td><td>${esc(v.estacion)}</td><td class="mono small">${(v.faltan||[]).map(esc).join(", ")}</td><td>${esc(v.porNombre||"")}</td></tr>`).join("")}</tbody></table></div>`:""}</div>`;
 }

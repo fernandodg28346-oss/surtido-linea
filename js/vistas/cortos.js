@@ -68,7 +68,7 @@ function viewCortos(app){
   const mats=r?(CORTOS.soloCortos?r.mats.filter(m=>m.estado!=="cubre"):r.mats):[];
   app.innerHTML=`
   <div class="view-head"><div><h2>Cortos</h2><p>Listado de materiales del plan en el periodo que elijas contra el inventario de BAAN. Cada material se cubre primero con los <b>bancos</b>, luego con el <b>almacén local</b> y luego con <b>otros almacenes</b>; lo que no alcanza es <b>corto</b>. Lo requerido es el plan menos lo ya surtido a la línea, y los planes se cubren en orden de arranque.</p></div>
-    <div class="row">${sqlEscritorio()?'<button class="btn" data-baan-actualizar>Actualizar de BAAN</button>':""}${r?'<button class="btn" id="co-xl">Descargar Excel</button>':""}</div></div>
+    <div class="row">${can.baan()?'<button class="btn" data-baan-actualizar>Actualizar de BAAN</button>':""}${r?'<button class="btn" id="co-xl">Descargar Excel</button>':""}</div></div>
   <div class="filters">
     <div class="fld"><label for="co-df">Desde</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input type="date" id="co-df" value="${esc(o.desdeF)}">${selT("co-dt",o.desdeT)}</div></div>
     <div class="fld"><label for="co-hf">Hasta</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input type="date" id="co-hf" value="${esc(o.hastaF)}">${selT("co-ht",o.hastaT)}</div></div>
@@ -76,7 +76,8 @@ function viewCortos(app){
     <button class="btn pri" id="co-gen" ${CORTOS.calculando?"disabled":""}>${CORTOS.calculando?"Calculando…":"Generar"}</button>
     <span class="muted small" style="margin-left:auto">${inv?`Inventario de BAAN al ${esc(fmtCuando(inv.actualizado))}`:"Sin inventario de BAAN"}</span>
   </div>
-  ${!inv?`<div class="note" style="margin-bottom:16px">Aún no hay inventario de BAAN: ${sqlEscritorio()?"presiona <b>Actualizar de BAAN</b>":"actualízalo desde la versión de escritorio"}. Sin inventario, todo el material sale como corto.</div>`
+  ${!coberturaBaan()?`<div class="note" style="margin-bottom:16px;border-color:var(--warn)">El modelo de <b>cobertura por BAAN</b> está apagado en Ajustes: los avisos de material en Plan y Surtido no se muestran. Esta pantalla sigue funcionando si la generas.</div>`:""}
+  ${!inv?`<div class="note" style="margin-bottom:16px">Aún no hay inventario de BAAN: ${can.baan()?"presiona <b>Actualizar de BAAN</b>":"actualízalo desde la versión de escritorio"}. Sin inventario, todo el material sale como corto.</div>`
     :!almacenesLinea().length&&!almacenesLocal().length?`<div class="note" style="margin-bottom:16px">Elige en <b>Ajustes → Inventario de BAAN</b> cuáles son los bancos y el almacén local.</div>`:""}
   ${CORTOS.error?`<div class="note" style="margin-bottom:16px;border-color:var(--bad);color:var(--bad)">${esc(CORTOS.error)}</div>`:""}
   ${!r?`<div class="panel empty">Elige el periodo y presiona <b>Generar</b>.</div>`:`

@@ -11,7 +11,7 @@ function viewBom(app){
   const estsProd=cur?.produce?.linea?estacionesCat(cur.produce.linea):[];
   app.innerHTML=`
   <div class="view-head"><div><h2>BOM · materiales por ensamble</h2><p>Cada NP con su estación (del catálogo de líneas y estaciones, que se da de alta en Líneas → Layout → Editar layout), cantidad por unidad y cantidad de empaque (lo que cabe en la estación). El UPH se captura en el plan de producción; aquí es opcional y solo se usa si el plan no trae uno. «Se produce en» indica la línea de un subensamble para el flujo entre procesos (también se define en Líneas → Layout → Editar layout → Flujo).</p></div>
-  ${ed?`<div class="row">${sqlEscritorio()?'<button class="btn" id="bom-baan" title="Trae de BAAN los componentes de nivel 1 del ensamble">Traer de BAAN</button>':""}<button class="btn" id="tpl-bom">Plantilla Excel</button><label class="btn file-btn">Cargar Excel<input type="file" id="xl-bom" accept=".xlsx,.xls,.csv"></label></div>`:""}</div>
+  ${ed?`<div class="row">${can.baan()?'<button class="btn" id="bom-baan" title="Trae de BAAN los componentes de nivel 1 del ensamble">Traer de BAAN</button>':""}<button class="btn" id="tpl-bom">Plantilla Excel</button><label class="btn file-btn">Cargar Excel<input type="file" id="xl-bom" accept=".xlsx,.xls,.csv"></label></div>`:""}</div>
   <div class="grid2">
     <div class="panel"><div class="ph"><h3>Ensambles</h3><span class="muted small">${list.length}</span></div>
       ${ed?`<div class="pb" style="border-bottom:1px solid var(--line)"><form id="f-ens" class="row">

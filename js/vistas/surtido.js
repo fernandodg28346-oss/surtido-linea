@@ -37,6 +37,8 @@ function viewSurtido(app){
   const fv=flujoVivo(), prods=shown.map(p=>fv.porProductor[p._id]).filter(Boolean);
   const porMover=prods.reduce((n,r)=>n+r.asign.reduce((m,a)=>m+a.movs.filter(x=>!S.surtidos[x.t.id]).reduce((k,x)=>k+x.qty,0),0),0);
   const alAlmacen=prods.reduce((n,r)=>n+r.excedente,0);
+  // Cobertura por validación: estado de cada estación (por línea y estación) de los turnos mostrados.
+  const val=modoValidacion()?(()=>{ const m={}; [...new Set(shown.map(p=>p.turno))].forEach(t=>estacionesAValidar(S.sel.fecha,t,S.sel.linea,now).forEach(x=>{ m[x.linea+"|"+x.estacion]=x; })); return m; })():null;
   // Rutas de material de los planes mostrados.
   const ids=new Set(shown.map(p=>p._id)), mvs=movimientosDelDia(S.sel.fecha,S.sel.turno,S.sel.linea,now).filter(v=>ids.has(v.p._id));
   app.innerHTML=`
@@ -47,12 +49,18 @@ function viewSurtido(app){
     <div class="fld"><label for="s-linea">Línea</label><select id="s-linea"><option value="">Todas</option>${lineas.map(l=>`<option ${S.sel.linea===l?"selected":""}>${esc(l)}</option>`).join("")}</select></div>
     <span class="muted small" style="margin-left:auto">Actualizado ${fmtT(new Date())}</span>
   </div>
-  <div class="summary">
+  ${val?(()=>{ const xs=Object.values(val), ok=xs.filter(x=>x.e.k==="ok").length, mal=xs.filter(x=>x.e.k==="falta"||x.e.k==="due").length, sig=xs.filter(x=>x.e.toca).map(x=>x.e.toca).sort((a,b)=>a-b).find(d=>d.getTime()>=now);
+    return `<div class="summary">
+    <div><div class="lbl">Estaciones</div><div class="v">${xs.length}</div></div>
+    <div><div class="lbl">Validadas</div><div class="v ok">${ok}</div></div>
+    <div><div class="lbl">Falta material o vencidas</div><div class="v ${mal?"bad":""}">${mal}</div></div>
+    <div><div class="lbl">Siguiente validación</div><div class="v">${sig?fmtT(sig):"—"}</div></div>
+  </div>`; })():`<div class="summary">
     <div><div class="lbl">Surtidos programados</div><div class="v">${tot}</div></div>
     <div><div class="lbl">Confirmados</div><div class="v ok">${done}</div></div>
     <div><div class="lbl">Vencidos</div><div class="v ${due?"bad":""}">${due}</div></div>
     <div><div class="lbl">Siguiente surtido</div><div class="v">${next?fmtT(next):"—"}</div></div>
-  </div>
+  </div>`}
   ${avisoMaterial()}
   ${errors.length?`<div class="note" style="margin-bottom:16px;border-color:var(--bad);color:var(--bad)">${[...new Set(errors)].map(esc).join(" · ")}. Corrígelo en BOM o Plan.</div>`:""}
   ${prods.length?`<div class="note flujo-aviso" style="margin-bottom:16px">${porMover?`Deberás mover <b>${fmtN(porMover)} pzs</b> de producto terminado a la siguiente estación.`:"Sin movimientos pendientes de producto terminado."}${alAlmacen?` <b>${fmtN(alAlmacen)} pzs</b> no tienen consumo en las siguientes estaciones: envíalas al almacén.`:""}</div>`:""}
@@ -64,7 +72,8 @@ function viewSurtido(app){
     return plegable("control","","<h3>Control de línea</h3>",`<span class="muted small">${ctlLines.length} línea${ctlLines.length>1?"s":""}</span>${det?`<span class="pill p-warn">${det} detenida${det>1?"s":""}</span>`:""}${esp?`<span class="pill p-idle">${esp} esperando arranque</span>`:""}`,
       `<p class="muted small" style="margin:8px 16px 0">Paros y arranques recorren el programa de surtido.</p>${ctlLines.map(l=>lineCtl(l,shown.filter(p=>p.linea===l),now)).join("")}`,'style="margin-bottom:16px"'); })():""}
   ${stList.length?`<div class="stations">${stList.map(st=>{ const id="st-"+safeId(st.linea+"|"+st.estacion);
-    return plegable(id,"station",`<h3><span class="st-id">${esc(st.linea)}</span> Estación ${esc(st.estacion)}</h3>`,resumenEstacion(st),st.rows.map(r=>npRow(r,now)).join(""),`id="${esc(id)}"`); }).join("")}</div>`
+    const v=val?.[st.linea+"|"+st.estacion];
+    return plegable(id,"station",`<h3><span class="st-id">${esc(st.linea)}</span> Estación ${esc(st.estacion)}</h3>`,v?`<span class="muted small">${st.rows.length} NP</span>${pillVal(v.e)}`:resumenEstacion(st),(v?barraValidacion(v):"")+st.rows.map(r=>npRow(r,now)).join(""),`id="${esc(id)}"`); }).join("")}</div>`
   :shown.length?"":`<div class="panel empty">No hay plan para ${esc(S.sel.fecha)}${S.sel.turno?" turno "+esc(S.sel.turno):""}. ${can.editPlan()?"Cárgalo en la pestaña Plan de producción.":"Pide al planeador que cargue el plan."}</div>`}`;
   document.getElementById("s-fecha").onchange=e=>cambiarFecha(e.target.value);
   document.getElementById("s-turno").onchange=e=>cambiarTurno(e.target.value);
@@ -86,6 +95,8 @@ function viewSurtido(app){
     const v=movimientosDelDia(S.sel.fecha,"","",Date.now()).find(x=>x.p._id===pid), seg=v?.segs[i], m=seg?.movs.find(x=>x.k===k); if(!m||m.hecho) return;
     confirmBox(`¿Confirmar que se movieron ${fmtN(m.qty)} pzs de ${v.p.ensamble} de ${nombrePaso(seg.a)} a ${nombrePaso(seg.b)}?`,"Confirmar",()=>confirmarMovimiento(v,seg,m)); });
   bindPlegables(app);
+  app.querySelectorAll("[data-val-ok],[data-val-falta]").forEach(b=>b.onclick=()=>{ const k=b.dataset.valOk||b.dataset.valFalta, x=val?.[k]; if(!x) return;
+    if(b.dataset.valOk) registrarValidacion(x,true); else openFaltaMaterial(x); });
   // Desde el layout: lleva a la estación tocada en el plano (y la abre).
   if(S.sel.focoSt){ const el=document.getElementById("st-"+safeId(S.sel.focoSt)); S.sel.focoSt=""; if(el){ el.open=true; marcarSec(el.dataset.sec,true); el.scrollIntoView({block:"start"}); el.classList.add("foco"); } }
 }
@@ -220,7 +231,7 @@ function npRow({p,it,statuses,nxt},now){
       <div class="plan-line">${esc(p.ensamble)}${p.wo?` · WO <span class="mono">${esc(p.wo)}</span>`:""} · ${esc(p.turno)} · ${fmtN(p.cantidad)} pzs</div>
       <div class="np-meta"><span>Cada <b>${fmtInterval(it.intervalMin)}</b></span><span>Surtir <b>${fmtN(it.repl)}</b></span><span>Reorden en <b>${fmtN(it.rop)}</b> / ${fmtN(it.cap)}</span><span>Consumo <b>${fmtN(it.rate,1)}</b>/h</span></div></div>
     <div class="np-act">${allDone?'<span class="pill p-ok">Completo</span>':`${pillOf(nxt.s.key)}<span class="mono small">${nxt.t.at?fmtT(nxt.t.at):"En pausa"} · ${fmtN(nxt.t.qty)} pzs</span>
-      ${can.confirm()&&nxt.t.at?`<button class="btn ${nxt.s.key==="due"?"ok":"pri"}" data-confirm='${esc(JSON.stringify([p._id,nxt.t.k,it.estacion,it.np]))}'>Confirmar surtido</button>`:""}`}
+      ${can.confirm()&&nxt.t.at&&!modoValidacion()?`<button class="btn ${nxt.s.key==="due"?"ok":"pri"}" data-confirm='${esc(JSON.stringify([p._id,nxt.t.k,it.estacion,it.np]))}'>Confirmar surtido</button>`:""}`}
       ${can.ops()?`<button class="btn ghost" data-recount='${esc(JSON.stringify([p._id,it.estacion,it.np]))}'>Recontar material</button>`:""}</div>
     ${flujoTag(p,it)}
     ${rc?`<div class="recount-line">Reconteo ${fmtT(new Date(rc.ts))}: ${fmtN(rc.cantidad)} pzs (esperado ≈ ${fmtN(rc.esperado)}) · ${esc(rc.motivo)} · ${esc(rc.porNombre)}</div>`:""}
@@ -279,7 +290,7 @@ function openConfirm(p,it,trip,sencillo){
 function panelMovimientos(mvs){
   const segs=mvs.flatMap(v=>v.segs), venc=segs.reduce((n,s)=>n+s.movs.filter(m=>m.estado==="vencido").length,0);
   const prox=segs.map(s=>s.sig).filter(m=>m&&m.at&&m.estado!=="vencido").sort((a,b)=>a.at-b.at)[0];
-  const puede=can.confirm()||can.ops();
+  const puede=can.mover();
   const pillMov={vencido:"p-bad",proximo:"p-warn",programado:"p-idle",pausa:"p-warn",espera:"p-idle"}, txtMov={vencido:"Vencido",proximo:"Próximo",programado:"Programado",pausa:"En pausa",espera:"Espera llegada"};
   const cuerpo=mvs.map(v=>`<div class="flujo-prod">
     <div class="flujo-cab"><span class="st-id">${esc(v.p.linea)}</span><b class="mono">${esc(v.p.ensamble)}</b><span class="muted">· ${esc(v.p.turno)} · ${fmtN(v.p.cantidad)} pzs</span>${v.espera?'<span class="pill p-idle">Esperando arranque</span>':""}</div>
@@ -290,4 +301,11 @@ function panelMovimientos(mvs){
   </div>`).join("");
   return plegable("movimientos","","<h3>Movimientos de material</h3>",`<span class="muted small">${mvs.length} ensamble${mvs.length>1?"s":""} con ruta</span>${venc?`<span class="pill p-bad">${venc} vencido${venc>1?"s":""}</span>`:prox?`<span class="pill p-idle">Siguiente ${fmtT(prox.at)}</span>`:""}`,
     `<p class="muted small" style="margin:8px 16px 0">Según la ruta configurada en el layout: cada movimiento sale al producirse sus piezas (UPH del plan).</p>${cuerpo}`,'style="margin-bottom:16px"');
+}
+
+// Barra de validación de una estación (modelo de cobertura por validación).
+function barraValidacion(x){
+  const e=x.e, k=x.linea+"|"+x.estacion;
+  return `<div class="val-bar">${pillVal(e)}<span class="small muted">${e.ult?`Última: ${fmtT(new Date(e.ult.ts))} · ${esc(e.ult.porNombre||"")}`:"Sin validar en este turno"}${e.k==="falta"?` · falta ${e.faltan.map(esc).join(", ")}`:e.toca?` · siguiente ${fmtT(e.toca)}`:""}</span>
+    ${can.validar()?`<span class="row" style="margin-left:auto;gap:6px"><button class="btn ok" data-val-ok="${esc(k)}">Todo bien</button><button class="btn danger" data-val-falta="${esc(k)}">Falta material</button></span>`:""}</div>`;
 }

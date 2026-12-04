@@ -71,7 +71,7 @@ function viewPlan(app){
   const libreTxt=fmtFechaHora(new Date(Date.now()+c.anticipacion*3600000));
   app.innerHTML=`
   <div class="view-head"><div><h2>Plan de producción</h2><p>Qué ensamble corre, cuántas piezas, a qué UPH, en qué turno y en qué línea. Con el UPH se calcula el consumo por hora de cada NP del BOM (UPH × cantidad por unidad). El surtido de cada ensamble arranca cuando alguien presiona <b>Iniciar ensamble</b> en Surtido.</p></div>
-  ${ed?`<div class="row">${sqlEscritorio()?'<button class="btn" data-baan-actualizar title="Trae de BAAN las WO del plan y el inventario">Actualizar de BAAN</button>':""}<button class="btn" id="tpl-plan">Plantilla Excel</button><label class="btn file-btn">Cargar Excel<input type="file" id="xl-plan" accept=".xlsx,.xls,.csv"></label></div>`:""}</div>
+  ${ed?`<div class="row">${can.baan()?'<button class="btn" data-baan-actualizar title="Trae de BAAN las WO del plan y el inventario">Actualizar de BAAN</button>':""}<button class="btn" id="tpl-plan">Plantilla Excel</button><label class="btn file-btn">Cargar Excel<input type="file" id="xl-plan" accept=".xlsx,.xls,.csv"></label></div>`:""}</div>
   ${ed&&c.anticipacion>0?`<div class="note" style="margin-bottom:16px">El plan se postea con <b>${fmtHoras(c.anticipacion)}</b> de anticipación al inicio del turno: ahora entran sin aprobación los turnos que inician del <b>${esc(libreTxt)}</b> en adelante. ${ap?"Como Gerencia, tus altas, cambios y bajas se aplican directo.":"Altas, cambios o bajas de turnos que inician antes se envían a <b>aprobación de Gerencia</b> y no cuentan en el surtido hasta aprobarse."}</div>`:""}
   ${botonesSecciones()}
   ${pend.length&&(ed||ap)?plegable("plan-pend","","<h3>Pendientes de aprobación de Gerencia</h3>",`<span class="pill p-warn">${pend.length}</span>`,`
@@ -84,11 +84,11 @@ function viewPlan(app){
         :`<button class="btn ghost" data-cancelar="${p._id}">Cancelar solicitud</button>`}</div></td></tr>`).join("")}</tbody></table></div>`,'style="margin-bottom:16px;border-color:var(--warn)"',true):""}
   ${fijosPanel()}
   ${materialPanel()}
-  ${ed?plegable("plan-agregar","","<h3>Agregar al plan</h3>",`<span class="muted small">${sqlEscritorio()?"Por WO de BAAN o a mano":"A mano o por Excel"}</span>`,`<div class="pb">
+  ${ed?plegable("plan-agregar","","<h3>Agregar al plan</h3>",`<span class="muted small">${can.baan()?"Por WO de BAAN o a mano":"A mano o por Excel"}</span>`,`<div class="pb">
     <form id="f-plan" class="row">
       <div class="fld"><label for="p-fecha">Fecha</label><input type="date" id="p-fecha" value="${S.sel.fecha}" required></div>
       <div class="fld"><label for="p-ens">Ensamble</label><input id="p-ens" class="w-m" list="dl-ens" required><datalist id="dl-ens">${ens.map(e=>`<option value="${esc(e)}">`).join("")}</datalist></div>
-      <div class="fld"><label for="p-wo">WO</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input id="p-wo" class="w-m" required autocomplete="off" style="text-transform:uppercase" title="Una WO, o varias separadas por coma: entran una tras otra" placeholder="WO o WO1, WO2…">${sqlEscritorio()?'<button type="button" class="btn pri" id="p-wo-baan" title="Trae de BAAN el ensamble y sus componentes, y lo postea con lo que falta por surtir">Cargar WO</button>':""}</div></div>
+      <div class="fld"><label for="p-wo">WO</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input id="p-wo" class="w-m" required autocomplete="off" style="text-transform:uppercase" title="Una WO, o varias separadas por coma: entran una tras otra" placeholder="WO o WO1, WO2…">${can.baan()?'<button type="button" class="btn pri" id="p-wo-baan" title="Trae de BAAN el ensamble y sus componentes, y lo postea con lo que falta por surtir">Cargar WO</button>':""}</div></div>
       <div class="fld"><label for="p-cant">Cantidad</label><input id="p-cant" type="number" min="1" class="w-s" required></div>
       <div class="fld"><label for="p-turno">Turno</label><select id="p-turno">${Object.keys(c.turnos).map(t=>`<option>${t}</option>`).join("")}</select></div>
       <div class="fld"><label for="p-linea">Línea</label>${lineField("p-linea","")}</div>
@@ -106,6 +106,7 @@ function viewPlan(app){
   </table></div>`,"",true)}`;
   bindBaan(app);
   bindPlegables(app);
+  bindFijos(app);
   app.querySelectorAll("[data-aprobar],[data-rechazar]").forEach(b=>b.onclick=()=>{
     const ok=!!b.dataset.aprobar, p=S.plan[b.dataset.aprobar||b.dataset.rechazar]; if(!p?.pendiente) return;
     const t=p.pendiente.tipo, que=`${PEND_LABEL[t].toLowerCase()} de ${p.ensamble} (${p.fecha}, ${p.linea})`;
@@ -154,7 +155,7 @@ function viewPlan(app){
   // Restaurar un turno omitido de un ensamble fijo: se borra lo guardado y se vuelve a generar.
   app.querySelectorAll("[data-restaurar]").forEach(b=>b.onclick=()=>{ const p=S.plan[b.dataset.restaurar]; if(!p) return;
     confirmBox(`¿Volver a correr ${p.ensamble} el ${p.fecha} (${p.turno})? Se recalcula con las horas libres del turno.`,"Restaurar",()=>safeWrite(()=>Store.del("plan",p._id))); });
-  bindFijos(app);
+
   app.querySelectorAll("[data-roll-plan]").forEach(b=>b.onclick=()=>openPlanRoll(S.plan[b.dataset.rollPlan]));
   document.getElementById("tpl-plan").onclick=()=>downloadXlsx("plantilla_plan.xlsx",[["Fecha","Ensamble","WO","Cantidad","Turno","Linea","UPH"],[today(),"ENS-1001","CTI002647",480,"T1",lineasCat()[0]||"L1",60],[today(),"ENS-2002","CTI002648",200,"T1",lineasCat()[1]||"L2",40]]);
   document.getElementById("xl-plan").onchange=e=>readXlsx(e.target.files[0],async rows=>{
@@ -253,7 +254,7 @@ function flujoPlanTag(p){
    Altas: quien modifica el plan; si el primer turno inicia dentro del plazo de anticipación, solo Gerencia.
    Cambios (salvo la WO) y bajas: solo Gerencia, porque cambian turnos que pueden estar dentro del plazo. */
 function fijosPanel(){
-  const ed=can.editPlan(), ap=can.approve(), hoy=today();
+  const ed=can.fijos(), ap=can.approve(), hoy=today();
   const lista=Object.values(S.fijos||{}).filter(f=>!fijoTerminado(f)).sort((a,b)=>ordenNum(a.linea+a.ensamble,b.linea+b.ensamble));
   const terminados=Object.values(S.fijos||{}).length-lista.length;
   if(!lista.length&&!ed) return "";
@@ -299,7 +300,7 @@ function openFijo(f,borrador){
         <div class="fld"><label for="fj-linea">Línea</label>${lineField("fj-linea",v.linea)}</div>
       </div>
       <div class="row">
-        <div class="fld"><label for="fj-wo">WO</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input id="fj-wo" class="w-s" required autocomplete="off" style="text-transform:uppercase" value="${esc(v.wo||"")}" title="Una WO para todo el periodo">${sqlEscritorio()?'<button type="button" class="btn" id="fj-wo-baan" title="Trae de BAAN el ensamble y los componentes de la WO">Cargar WO</button>':""}</div></div>
+        <div class="fld"><label for="fj-wo">WO</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input id="fj-wo" class="w-s" required autocomplete="off" style="text-transform:uppercase" value="${esc(v.wo||"")}" title="Una WO para todo el periodo">${can.baan()?'<button type="button" class="btn" id="fj-wo-baan" title="Trae de BAAN el ensamble y los componentes de la WO">Cargar WO</button>':""}</div></div>
         <div class="fld"><label for="fj-uph">UPH</label><input id="fj-uph" type="number" min="1" class="w-xs" value="${esc(v.uph||"")}" placeholder="BOM" ${dis}></div>
         <div class="fld"><label for="fj-desde">Desde</label><input id="fj-desde" type="date" required value="${esc(v.desde)}" ${nuevo?"":"disabled"}></div>
         <div class="fld"><label for="fj-hasta">Hasta <span class="muted">(opcional)</span></label><input id="fj-hasta" type="date" value="${esc(v.hasta||"")}" ${dis}></div>

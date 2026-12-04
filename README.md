@@ -86,6 +86,7 @@ En **Ajustes → Permisos por rol** el administrador decide qué pestañas ve ca
 - Dar una acción también da su pestaña; quitar una pestaña quita las acciones que dependen de ella.
 - Un rol sin pestañas no puede entrar (la app avisa antes de guardar).
 - **Valores por defecto** regresa a los permisos de la tabla de roles de arriba.
+- Acciones nuevas: **Agregar y cambiar ensambles fijos** (Planeador, Gerente), **Consultar BAAN** (Actualizar de BAAN, Cargar WO, Traer BOM; Planeador, Gerente; solo en escritorio), **Validar estaciones** (Materialista, Líder) y **Confirmar movimientos de material** de las rutas (Materialista, Líder).
 
 ## Catálogo de líneas y estaciones
 
@@ -197,9 +198,18 @@ Se guarda en `sl_fijos` (la definición). Los turnos generados no se guardan; un
 
 ## Surtir (pantalla sencilla)
 
-Pantalla para quien surte (Materialista y Líder de línea la ven primero): una sola tarjeta grande con el **siguiente surtido del turno actual** —cuántas piezas, qué NP, a qué línea y estación y a qué hora— y el botón **YA LO ENTREGUÉ**, que pide el gafete de quien recibe. Colores: **rojo** = ya es tarde, **amarillo** = ya casi (menos de 15 min), **verde** = a tiempo. Debajo, los tres que siguen. Arriba se elige la línea que se surte (o Todas; cada equipo la recuerda). Si la línea está detenida, la tarjeta lo dice.
+Pantalla para quien surte (Materialista y Líder de línea la ven primero): una sola tarjeta grande con el **siguiente surtido del turno actual** —cuántas piezas, qué NP, a qué línea y estación y a qué hora— y el botón **ENTREGADO**, que pide el gafete de quien recibe. Colores: **rojo** = ya es tarde, **amarillo** = ya casi (menos de 15 min), **verde** = a tiempo. Debajo, los tres que siguen. Arriba se elige la línea que se surte (o Todas; cada equipo la recuerda). Si la línea está detenida, la tarjeta lo dice.
 
 **Turno actual:** Surtido, Líneas y Layout muestran por defecto el **turno que está corriendo** (con su fecha; el T3 empieza el día anterior) y cambian solos al siguiente. Si se elige otra fecha u otro turno, se queda así hasta volver a *Turno actual*.
+
+## Modelos de medición
+
+En **Ajustes → Modelos de medición** el administrador elige cómo se mide la cobertura de material (`sl_config`, documento `medicion`):
+
+- **Modelo de cobertura por BAAN** (se prende o apaga): inventario de BAAN contra el plan — *Material para el plan*, avisos en Surtido y Cortos.
+- Toque del materialista, uno de dos:
+  - **Modelo de surtido por gafete** (como siempre): cada surtido se confirma con «Entregado» y el gafete de quien recibe.
+  - **Modelo de cobertura por validación**: el materialista revisa la **estación completa** y toca **Todo bien** o **Falta material** (marca qué NP falta), cada *N* minutos (*Validar cada*). No se confirma NP por NP. Surtir muestra la estación que toca validar; Surtido, Líneas y Layout muestran el estado de cada estación (validada, toca validar, validación vencida, falta material) y Métricas, el resumen de validaciones y los faltantes. Se guarda en `sl_eventos` (tipo `validacion`).
 
 ## Secciones plegables
 
