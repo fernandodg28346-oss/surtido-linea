@@ -59,7 +59,7 @@ function buildReport(R,dias){
     };
   }
   if(R.tipo==="eventos"){
-    const evs=Object.values(eventos).filter(e=>(!R.linea||e.linea===R.linea)&&(!R.turno||e.tipo==="paro"||planPorId(e.planId)?.turno===R.turno)).sort((a,b)=>(a.ts||a.inicio)-(b.ts||b.inicio));
+    const evs=Object.values(eventos).filter(e=>(e.tipo==="paro"||e.tipo==="reconteo")&&(!R.linea||e.linea===R.linea)&&(!R.turno||e.tipo==="paro"||planPorId(e.planId)?.turno===R.turno)).sort((a,b)=>(a.ts||a.inicio)-(b.ts||b.inicio));
     return {
       cols:[{h:"Fecha",mono:true},{h:"Hora",mono:true},{h:"Tipo"},{h:"Línea"},{h:"Detalle"},{h:"Duración (min)",num:true},{h:"Motivo"},{h:"Registró"}],
       rows:evs.map(e=>e.tipo==="paro"

@@ -86,6 +86,7 @@ En **Ajustes → Permisos por rol** el administrador decide qué pestañas ve ca
 - Dar una acción también da su pestaña; quitar una pestaña quita las acciones que dependen de ella.
 - Un rol sin pestañas no puede entrar (la app avisa antes de guardar).
 - **Valores por defecto** regresa a los permisos de la tabla de roles de arriba.
+- Acciones nuevas: **Agregar y cambiar ensambles fijos** (Planeador, Gerente), **Consultar BAAN** (Actualizar de BAAN, Cargar WO, Traer BOM; Planeador, Gerente; solo en escritorio), **Validar estaciones** (Materialista, Líder) y **Confirmar movimientos de material** de las rutas (Materialista, Líder).
 
 ## Catálogo de líneas y estaciones
 
@@ -128,6 +129,13 @@ Al tocar una estación se ven los NP pendientes y **Ir a surtir** abre la pesta�
 Crear, renombrar o eliminar un mapa y subir su plano se guardan al momento. En el selector de mapa, cada uno indica cuántas estaciones tiene vencidas. Cada equipo recuerda el último mapa que eligió.
 
 Se guarda en `sl_config`: `layout` (`mapas`: nombre, tamaño del plano y zonas de cada uno, en fracciones del plano, así que se conservan al cambiar la imagen) y un documento por imagen (`layout_img_<mapa>`; el primer mapa usa `layout_img`). Las imágenes no se leen con el resto de la configuración: solo la del mapa abierto en la pestaña. El formato anterior, de un solo plano, se lee como el mapa *Planta*.
+
+### Rutas de material
+
+En **Editar layout → Rutas** se toca un área y se elige el ensamble que corre ahí hoy (del plan o fijo; también se puede escribir otro). Se configura su **ruta**: el paso 1 es el área donde se produce y cada paso siguiente es otra área del plano, de tipo **Proceso** (el mismo ensamble sigue), **Se consume en otro ensamble** o **Almacén / embarque** (estos dos terminan la ruta). Cada paso lleva las **piezas por movimiento** al siguiente (sin valor, lo de 1 h de producción) y, en pasos de proceso intermedios, el **tiempo** que pasa ahí. Se guarda en `sl_config` `rutas` por ensamble y línea donde se produce.
+
+- **Layout:** *Mostrar ruta de* dibuja la ruta con flechas numeradas, el siguiente movimiento de cada tramo y las piezas listas para moverse.
+- **Surtido → Movimientos de material:** por cada plan con ruta, el material en tránsito en cada paso (producido sin mover, en tránsito, recibido) y el siguiente movimiento de cada tramo: «Mover 50 pzs · 10:30», con **Confirmar movimiento**. Los movimientos salen con el UPH del plan y los paros de su línea; un tramo intermedio espera a que le llegue material. Los movimientos confirmados se guardan en `sl_eventos` (tipo `movimiento`).
 
 ### Flujo entre procesos
 
@@ -184,9 +192,46 @@ Un ensamble fijo corre siempre en su línea, sin capturarlo en el plan cada día
 - **En la tabla del plan** aparecen sus turnos de hoy a pasado mañana (y de la fecha elegida) con la marca *Fijo*. **Editar** cambia solo ese turno (p. ej. la cantidad) y **No corre** lo quita (p. ej. un día feriado); **Restaurar** lo vuelve a generar. Dentro del plazo de anticipación esos cambios piden aprobación de Gerencia, como cualquier plan. Los turnos de un fijo no se rolan.
 - **Surtido, Líneas, Layout, flujo, Métricas y Reportes** cuentan sus turnos igual que un plan normal.
 - **Permisos:** quien modifica el plan puede agregar un ensamble fijo cuyo primer turno inicie fuera del plazo de anticipación y cambiar su WO; Gerencia y el administrador lo pueden agregar en cualquier fecha, editar y **Dar de baja**: **Eliminarlo** (si ninguno de sus turnos tiene surtidos), **Retirarlo ahora** (ya no corre ningún turno que no haya empezado; los que ya corrieron conservan sus surtidos) o fijar el **último día que corre**.
-- **Validación:** una línea no puede tener dos ensambles fijos en el mismo turno y día del mismo periodo.
+- **Varios en una línea:** una línea puede tener varios ensambles fijos en el mismo turno; corren a la vez y no se descuentan entre ellos (solo descuentan los planes normales). Solo se bloquea repetir el mismo ensamble en la misma línea, turnos y días. Si la línea está marcada **Varios ensambles a la vez** (*Líneas y estaciones*), cada fijo usa el turno completo sin descontar tampoco los planes normales.
 
 Se guarda en `sl_fijos` (la definición). Los turnos generados no se guardan; un turno se guarda en `sl_plan` (con el campo `fijo`) solo cuando alguien lo inicia, lo edita o lo marca como *No corre* (`omitido`).
+
+## Surtir (pantalla sencilla)
+
+Pantalla para quien surte (Materialista y Líder de línea la ven primero): una sola tarjeta grande con el **siguiente surtido del turno actual** —cuántas piezas, qué NP, a qué línea y estación y a qué hora— y el botón **ENTREGADO**, que pide el gafete de quien recibe. Colores: **rojo** = ya es tarde, **amarillo** = ya casi (menos de 15 min), **verde** = a tiempo. Debajo, los tres que siguen. Arriba se elige la línea que se surte (o Todas; cada equipo la recuerda). Si la línea está detenida, la tarjeta lo dice.
+
+**Turno actual:** Surtido, Líneas y Layout muestran por defecto el **turno que está corriendo** (con su fecha; el T3 empieza el día anterior) y cambian solos al siguiente. Si se elige otra fecha u otro turno, se queda así hasta volver a *Turno actual*.
+
+## Modelos de medición
+
+En **Ajustes → Modelos de medición** el administrador elige cómo se mide la cobertura de material (`sl_config`, documento `medicion`):
+
+- **Modelo de cobertura por BAAN** (se prende o apaga): inventario de BAAN contra el plan — *Material para el plan*, avisos en Surtido y Cortos.
+- Toque del materialista, uno de dos:
+  - **Modelo de surtido por gafete** (como siempre): cada surtido se confirma con «Entregado» y el gafete de quien recibe.
+  - **Modelo de cobertura por validación**: el materialista revisa la **estación completa** y toca **Todo bien** o **Falta material** (marca qué NP falta), cada *N* minutos (*Validar cada*). No se confirma NP por NP. Surtir muestra la estación que toca validar; Surtido, Líneas y Layout muestran el estado de cada estación (validada, toca validar, validación vencida, falta material) y Métricas, el resumen de validaciones y los faltantes. Se guarda en `sl_eventos` (tipo `validacion`).
+
+## Secciones plegables
+
+En **Surtido**, **Plan de producción**, **Cortos**, **Líneas** (cada línea en Tarjetas) y **UPL monitor** cada sección se abre y se cierra tocando su título; cerrada muestra un resumen (vencidos, faltantes, planes con corto…). **Abrir todas / Cerrar todas** arriba de las secciones. Cada equipo recuerda cómo dejó cada sección. Surtido empieza con todo cerrado; en Plan empiezan abiertos los pendientes de aprobación, *Agregar al plan* y la tabla; en Cortos, *Por plan*.
+
+## UPL monitor
+
+Pestaña **UPL monitor** (versión de escritorio; Planeador, Gerencia, Supervisor y administrador): consulta en BAAN los UPL (tabla de UPL en Ajustes → Conexión a SQL Server) con su línea, item, almacenes de origen y destino, cantidad requerida (T$OQTY), surtida (T$QANA) y pendiente, estatus y antigüedad desde su última actualización (calculada en BAAN). Por defecto trae los **activos** (sin *Cancelled* ni *Completed*); *Incluir completados y cancelados* los agrega.
+
+- **Semáforo** por horas sin actualizarse: verde, amarillo desde N h y rojo desde M h (4 y 24 por defecto; se cambian en la pantalla y cada equipo los recuerda).
+- **Filtros:** estatus con selección múltiple; **WH inicial (origen)** y **WH destino** en listas desplegables de selección múltiple (Todos / Ninguno y el número de UPL de cada uno); búsqueda por UPL o item. Cada equipo recuerda sus filtros; un almacén nuevo aparece incluido.
+- **Gráficas** por estatus, por línea (las 15 con más UPL) y por antigüedad, apiladas por semáforo; resumen de atrasados, en atención y en tiempo, y el UPL más antiguo.
+- **Temporizador:** *Actualizar cada* 1, 2, 5, 10, 15 o 30 min (o apagado), con cuenta regresiva y *Actualizar ahora*. Solo consulta mientras la pantalla está abierta. Los datos no se guardan en la base.
+
+## Cortos
+
+La pestaña **Cortos** (Planeador, Gerencia, Supervisor y administrador; se puede dar a otros roles en *Permisos por rol*) genera el listado de materiales del plan en el periodo que se elija (fecha y turno de inicio y de fin, hasta 31 días, y opcionalmente una línea) contra el inventario de BAAN:
+
+- **Requerido** de cada plan = cantidad × cantidad por unidad − lo ya surtido a la línea para ese plan. No cuenta subensambles (se producen en otra línea).
+- Los planes se cubren **en orden de arranque**, y cada NP **en cascada**: primero los **bancos**, luego el **almacén local**, luego **otros almacenes**; lo que no alcanza es **corto**.
+- **Por plan:** si cubre o no, cuántas piezas alcanzan con el material disponible y qué NP están en corto. **Por material:** requerido, existencia en bancos, almacén local y otros almacenes, con qué se cubre y cuánto falta.
+- **Descargar Excel** genera las dos hojas (Materiales y Planes).
 
 ## Ajustes al programa de surtido
 
@@ -212,6 +257,7 @@ Este proyecto de Supabase también lo usa **Control de Personal** (repositorio `
 - **Cuentas desde Surtido de Línea:** la función `sl-aprobar-acceso` crea la cuenta o, si el correo ya tiene una, la liga al gafete sin cambiar su contraseña.
 - **Restablecer contraseña desde Surtido de Línea:** `sl-restablecer-contrasena` solo cambia cuentas ligadas a un gafete de Surtido, pero como la cuenta es compartida, la contraseña temporal también aplica en Control de Personal. Las dos apps piden crear una contraseña propia al entrar (`debe_cambiar`).
 - **Avisos:** cada app tiene su tabla (`sl_avisos` y `avisos`); ninguna escribe en la de la otra.
+- **Datos de BAAN:** tabla propia `sl_baan` (migración `20261202120000_sl_baan.sql`), con las mismas reglas que `sl_plan`.
 - **Ensambles fijos:** tabla propia `sl_fijos` (migración `20261201120000_sl_fijos.sql`), con las mismas reglas que `sl_plan`.
 
 ## Configuración
@@ -234,6 +280,17 @@ npm run construir
 
 Queda en `escritorio/dist/`: la carpeta `Surtido de Linea` (abrir `Surtido de Linea.exe`) y `SurtidoDeLinea-<versión>.zip` para distribuir. Sube `version` en `escritorio/package.json` en cada entrega. Si a los 20 s la app sigue en «Cargando…», muestra un diagnóstico (Supabase, internet, proxy y últimos errores) y deja un registro en `%APPDATA%\Surtido de Linea\registro.txt`; F12 abre las herramientas de desarrollo.
 
+**Conexión a SQL Server (solo escritorio):** en **Ajustes → Conexión a SQL Server** se configura, en cada equipo, el servidor, la base, las credenciales (el usuario de Windows de quien usa el programa, o usuario y contraseña de SQL, guardada cifrada con el cifrado de Windows) y los nombres de la tabla del BOM, el procedimiento de inventario y la tabla de WO de BAAN (por servidor vinculado). **Probar** corre cada consulta con 5 filas y muestra las columnas. Las consultas son de solo lectura, están fijas en `escritorio/sql.js` y se ejecutan con PowerShell 5.1 y `System.Data.SqlClient` (ya vienen en Windows). La configuración se guarda en `%APPDATA%\Surtido de Linea\sql.json`; los valores iniciales de la empresa van en `escritorio/sql-predeterminado.json`, un archivo local que no se sube al repositorio porque es público.
+
+**Datos de BAAN (escritorio):** con la conexión configurada, el programa de escritorio trae datos de solo lectura y los guarda en `sl_baan`, así la web y los demás equipos también los ven:
+
+- **BOM → Traer de BAAN:** componentes de nivel 1 del ensamble (CHILD, Child_Desc, Quantity), vigentes hoy. Vista previa antes de guardar: NP nuevos, cantidades que cambiaron y NP que ya no están en BAAN (desmarcados; se pueden conservar). La estación y el empaque no vienen de BAAN: se conservan los del BOM actual y se capturan los de NP nuevos.
+- **Ensambles fijos por WO:** en *Agregar / Editar ensamble fijo*, **Cargar WO** trae el ensamble y los componentes de la WO con su estación y máximo (misma ventana del plan por WO); cada turno del fijo surte esos componentes en lugar del BOM (*Usar el BOM* lo regresa al BOM).
+- **Varias WO en fila:** en *Cargar WO* se pueden escribir varias WO separadas por coma (p. ej. `AKX013284, AKX013285`). Se cargan una por una (*Postear y seguir*) y quedan en fila en la misma línea: la primera arranca como siempre y cada una **entra sola al terminar la anterior** (su arranque + cantidad ÷ UPH, sin contar paros); sus surtidos empiezan a esa hora. Si se quita la anterior, la siguiente se inicia a mano.
+- **Plan por WO (Cargar WO):** con fecha, turno y línea elegidos, el planner escribe la WO y la app trae de BAAN el ensamble (HEADER_ITEM), la orden y lo construido, y cada componente con su cantidad requerida para toda la orden (T$QUNE, tabla de componentes de la WO). Por unidad = requerida ÷ orden; **falta surtir** = requerida − construido × por unidad (con otra cantidad a planear, cantidad × por unidad). Se asigna a cada componente su **estación** y su **máximo en estación** (capacidad: cada surtido llena hasta ahí y se repone en el punto de reorden); se recuerdan en el BOM del ensamble para la próxima WO. Al postear, el plan guarda sus componentes y Surtido surte esos componentes (no el BOM). En la tabla, cada WO muestra la orden, lo construido y lo que falta por correr, con aviso si el plan pide más.
+- **Material para el plan:** los surtidos pendientes hasta el fin del turno siguiente (mismo cálculo que Surtido, sin subensambles) contra el inventario *Net* de BAAN. En **Ajustes → Inventario de BAAN** cada almacén se marca como **Banco** (almacén de la línea), **almacén local** o no cuenta. Primero cuenta lo que hay en los bancos; si no alcanza, lo que hay en el almacén local (*Traer X del local*); si tampoco alcanza, *Faltan X*. Se muestra en Plan de producción y como aviso en Surtido, con lo que hay en otros almacenes.
+- **Actualizar de BAAN** (Plan y Ajustes) trae las WO del plan (desde ayer y de los ensambles fijos) y el inventario de los NP de los BOM. En **Ajustes → Conexión a SQL Server** se puede activar que un equipo lo haga solo, cada los minutos que se indiquen (de 5 a 720; 30 por defecto).
+
 Notas: el programa no está firmado, así que Windows puede mostrar «Windows protegió tu PC» (*Más información → Ejecutar de todas formas*); el nombre interno va sin acento porque Supabase rechaza caracteres fuera de ASCII en el User-Agent; «¿Olvidaste tu contraseña?» por correo no funciona en el escritorio (el administrador la restablece desde Usuarios). Si se cambia la versión de supabase-js o de SheetJS en `index.html`, hay que actualizar `escritorio/vendor/`; el script avisa si no las encuentra.
 
 ## Estructura
@@ -248,6 +305,8 @@ js/
   estado.js           Estado de la app, parámetros, roles y permisos
   calculo.js          Cálculo del programa de surtido (paros, reconteos, arranque)
   flujo.js            Flujo entre procesos: subensambles, dónde se producen y se consumen
+  baan.js             Datos de BAAN: WO, inventario y material para el plan
+  rutas.js            Rutas de material: pasos por área, movimientos programados y material en tránsito
   fijos.js            Ensambles fijos: turnos generados (UPH × horas libres) y búsqueda de planes por id
   sesion.js           Navegación, menú y usuario en sesión
   acceso.js           Inicio de sesión, solicitar acceso, primer ingreso y cambio de contraseña
@@ -258,8 +317,10 @@ js/
     bom.js            BOM por ensamble
     lineas.js         Estado de líneas
     layout.js         Layout de planta: plano con el estado de cada estación y su edición
-    surtido.js        Surtido por estación, paros, reconteos e inicio de ensambles
+    surtido.js        Surtido por estación (lo próximo a surtir primero, secciones plegables), paros, reconteos e inicio de ensambles
     metricas.js       Métricas: filtros de periodo, Resumen y Reportes
+    cortos.js         Cortos: material del plan en un periodo contra el inventario (banco, almacén local, otros)
+    upl.js            UPL monitor: UPL de BAAN con semáforo, gráficas, filtros y actualización automática
     reportes.js       Reportes de la sección Reportes de Métricas (tabla y descarga a Excel o CSV)
     gafetes.js        Usuarios: solicitudes de acceso, gafetes y roles
     ajustes.js        Parámetros de surtido, catálogo de líneas y permisos por rol

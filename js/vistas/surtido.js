@@ -1,4 +1,15 @@
 /* ===================== Surtido ===================== */
+// Secciones plegables (cerradas por defecto): plegable() y bindPlegables() en utilidades.js.
+// Resumen del estado de una estación para su encabezado.
+function resumenEstacion(st){
+  const pend=st.rows.filter(r=>r.nxt), venc=st.rows.reduce((n,r)=>n+r.statuses.filter(x=>x.s.key==="due").length,0);
+  const prox=pend.map(r=>r.nxt).filter(x=>x.t.at).sort((a,b)=>a.t.at-b.t.at)[0];
+  const est=!pend.length?'<span class="pill p-ok">Completo</span>'
+    :venc?`<span class="pill p-bad">${venc} vencido${venc>1?"s":""}</span>`
+    :!prox?'<span class="pill p-warn">En pausa</span>'
+    :prox.s.key==="soon"?`<span class="pill p-warn">Próximo ${fmtT(prox.t.at)}</span>`:`<span class="pill p-idle">Siguiente ${fmtT(prox.t.at)}</span>`;
+  return `<span class="muted small">${st.rows.length} NP</span>${est}`;
+}
 function viewSurtido(app){
   const c=cfg(), now=Date.now();
   const plans=activePlans(S.sel.fecha);
@@ -16,39 +27,56 @@ function viewSurtido(app){
       st.rows.push({p,it,statuses,nxt});
     });
   });
-  const stList=Object.values(stations).sort((a,b)=>(a.linea+a.estacion).localeCompare(b.linea+b.estacion,undefined,{numeric:true}));
-  const atOf=r=>r.nxt&&r.nxt.t.at?r.nxt.t.at.getTime():Infinity;
-  stList.forEach(s=>s.rows.sort((a,b)=>atOf(a)-atOf(b)));
+  // Primero lo próximo a surtir: dentro de cada estación los NP por hora del siguiente surtido, y las estaciones por su
+  // NP más próximo (vencidos arriba). Las estaciones sin pendientes (o en pausa) van al final.
+  const atOf=r=>r.nxt&&r.nxt.t.at?r.nxt.t.at.getTime():r.nxt?Infinity-1:Infinity;
+  const stList=Object.values(stations);
+  stList.forEach(s=>{ s.rows.sort((a,b)=>atOf(a)-atOf(b)); s.prox=s.rows.length?atOf(s.rows[0]):Infinity; });
+  stList.sort((a,b)=>a.prox-b.prox||(a.linea+a.estacion).localeCompare(b.linea+b.estacion,undefined,{numeric:true}));
   const ctlLines=[...new Set(shown.map(p=>p.linea))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const fv=flujoVivo(), prods=shown.map(p=>fv.porProductor[p._id]).filter(Boolean);
   const porMover=prods.reduce((n,r)=>n+r.asign.reduce((m,a)=>m+a.movs.filter(x=>!S.surtidos[x.t.id]).reduce((k,x)=>k+x.qty,0),0),0);
   const alAlmacen=prods.reduce((n,r)=>n+r.excedente,0);
+  // Cobertura por validación: estado de cada estación (por línea y estación) de los turnos mostrados.
+  const val=modoValidacion()?(()=>{ const m={}; [...new Set(shown.map(p=>p.turno))].forEach(t=>estacionesAValidar(S.sel.fecha,t,S.sel.linea,now).forEach(x=>{ m[x.linea+"|"+x.estacion]=x; })); return m; })():null;
+  // Rutas de material de los planes mostrados.
+  const ids=new Set(shown.map(p=>p._id)), mvs=movimientosDelDia(S.sel.fecha,S.sel.turno,S.sel.linea,now).filter(v=>ids.has(v.p._id));
   app.innerHTML=`
   <div class="view-head"><div><h2>Surtido de línea</h2><p>NP a surtir por estación según el plan. Punto de reorden al ${c.pct}% de la capacidad de la estación; cada surtido repone el ${100-c.pct}%. ${can.confirm()?"Confirma cada surtido con tu gafete y el de quien recibe.":""}</p></div></div>
   <div class="filters">
     <div class="fld"><label for="s-fecha">Fecha</label><input type="date" id="s-fecha" value="${S.sel.fecha}"></div>
-    <div class="fld"><label for="s-turno">Turno</label><select id="s-turno"><option value="">Todos</option>${Object.keys(c.turnos).map(t=>`<option ${S.sel.turno===t?"selected":""}>${t}</option>`).join("")}</select></div>
+    <div class="fld"><label for="s-turno">Turno</label>${selectTurno("s-turno")}</div>
     <div class="fld"><label for="s-linea">Línea</label><select id="s-linea"><option value="">Todas</option>${lineas.map(l=>`<option ${S.sel.linea===l?"selected":""}>${esc(l)}</option>`).join("")}</select></div>
     <span class="muted small" style="margin-left:auto">Actualizado ${fmtT(new Date())}</span>
   </div>
-  <div class="summary">
+  ${val?(()=>{ const xs=Object.values(val), ok=xs.filter(x=>x.e.k==="ok").length, mal=xs.filter(x=>x.e.k==="falta"||x.e.k==="due").length, sig=xs.filter(x=>x.e.toca).map(x=>x.e.toca).sort((a,b)=>a-b).find(d=>d.getTime()>=now);
+    return `<div class="summary">
+    <div><div class="lbl">Estaciones</div><div class="v">${xs.length}</div></div>
+    <div><div class="lbl">Validadas</div><div class="v ok">${ok}</div></div>
+    <div><div class="lbl">Falta material o vencidas</div><div class="v ${mal?"bad":""}">${mal}</div></div>
+    <div><div class="lbl">Siguiente validación</div><div class="v">${sig?fmtT(sig):"—"}</div></div>
+  </div>`; })():`<div class="summary">
     <div><div class="lbl">Surtidos programados</div><div class="v">${tot}</div></div>
     <div><div class="lbl">Confirmados</div><div class="v ok">${done}</div></div>
     <div><div class="lbl">Vencidos</div><div class="v ${due?"bad":""}">${due}</div></div>
     <div><div class="lbl">Siguiente surtido</div><div class="v">${next?fmtT(next):"—"}</div></div>
-  </div>
+  </div>`}
+  ${avisoMaterial()}
   ${errors.length?`<div class="note" style="margin-bottom:16px;border-color:var(--bad);color:var(--bad)">${[...new Set(errors)].map(esc).join(" · ")}. Corrígelo en BOM o Plan.</div>`:""}
   ${prods.length?`<div class="note flujo-aviso" style="margin-bottom:16px">${porMover?`Deberás mover <b>${fmtN(porMover)} pzs</b> de producto terminado a la siguiente estación.`:"Sin movimientos pendientes de producto terminado."}${alAlmacen?` <b>${fmtN(alAlmacen)} pzs</b> no tienen consumo en las siguientes estaciones: envíalas al almacén.`:""}</div>`:""}
-  ${prods.length?`<div class="panel" style="margin-bottom:16px"><div class="ph"><h3>Producto terminado</h3><span class="muted small">Se mueve directo a la estación que lo consume, al llegar a su punto de reorden</span></div>
-    ${prods.map(r=>flujoProd(r,now)).join("")}</div>`:""}
-  ${ctlLines.length?`<div class="panel" style="margin-bottom:16px"><div class="ph"><h3>Control de línea</h3><span class="muted small">Paros y arranques recorren el programa de surtido</span></div>
-    ${ctlLines.map(l=>lineCtl(l,shown.filter(p=>p.linea===l),now)).join("")}</div>`:""}
-  ${stList.length?`<div class="stations">${stList.map(st=>`
-    <section class="panel station" id="st-${esc(safeId(st.linea+"|"+st.estacion))}"><div class="ph"><h3><span class="st-id">${esc(st.linea)}</span> Estación ${esc(st.estacion)}</h3><span class="muted small">${st.rows.length} NP</span></div>
-    ${st.rows.map(r=>npRow(r,now)).join("")}</section>`).join("")}</div>`
+  ${stList.length||prods.length||ctlLines.length||mvs.length?`${botonesSecciones()}`:""}
+  ${prods.length?plegable("producto","","<h3>Producto terminado</h3>",porMover?`<span class="pill p-acc">Mover ${fmtN(porMover)} pzs</span>`:'<span class="muted small">Sin movimientos pendientes</span>',
+    `<p class="muted small" style="margin:8px 16px 0">Se mueve directo a la estación que lo consume, al llegar a su punto de reorden.</p>${prods.map(r=>flujoProd(r,now)).join("")}`,'style="margin-bottom:16px"'):""}
+  ${mvs.length?panelMovimientos(mvs):""}
+  ${ctlLines.length?(()=>{ const det=ctlLines.filter(l=>activeStop(S.sel.fecha,l)).length, esp=shown.filter(p=>!planStart(p)).length;
+    return plegable("control","","<h3>Control de línea</h3>",`<span class="muted small">${ctlLines.length} línea${ctlLines.length>1?"s":""}</span>${det?`<span class="pill p-warn">${det} detenida${det>1?"s":""}</span>`:""}${esp?`<span class="pill p-idle">${esp} esperando arranque</span>`:""}`,
+      `<p class="muted small" style="margin:8px 16px 0">Paros y arranques recorren el programa de surtido.</p>${ctlLines.map(l=>lineCtl(l,shown.filter(p=>p.linea===l),now)).join("")}`,'style="margin-bottom:16px"'); })():""}
+  ${stList.length?`<div class="stations">${stList.map(st=>{ const id="st-"+safeId(st.linea+"|"+st.estacion);
+    const v=val?.[st.linea+"|"+st.estacion];
+    return plegable(id,"station",`<h3><span class="st-id">${esc(st.linea)}</span> Estación ${esc(st.estacion)}</h3>`,v?`<span class="muted small">${st.rows.length} NP</span>${pillVal(v.e)}`:resumenEstacion(st),(v?barraValidacion(v):"")+st.rows.map(r=>npRow(r,now)).join(""),`id="${esc(id)}"`); }).join("")}</div>`
   :shown.length?"":`<div class="panel empty">No hay plan para ${esc(S.sel.fecha)}${S.sel.turno?" turno "+esc(S.sel.turno):""}. ${can.editPlan()?"Cárgalo en la pestaña Plan de producción.":"Pide al planeador que cargue el plan."}</div>`}`;
-  document.getElementById("s-fecha").onchange=e=>{S.sel.fecha=e.target.value;render();};
-  document.getElementById("s-turno").onchange=e=>{S.sel.turno=e.target.value;render();};
+  document.getElementById("s-fecha").onchange=e=>cambiarFecha(e.target.value);
+  document.getElementById("s-turno").onchange=e=>cambiarTurno(e.target.value);
   document.getElementById("s-linea").onchange=e=>{S.sel.linea=e.target.value;render();};
   app.querySelectorAll("[data-confirm]").forEach(b=>b.onclick=()=>{
     const [pid,idx,est,np]=JSON.parse(b.dataset.confirm); const p=planPorId(pid);
@@ -63,8 +91,14 @@ function viewSurtido(app){
     openRecount(p,computeItems(p).items.find(x=>x.estacion===est&&x.np===np));
   });
   bindLineOps(app);
-  // Desde el layout: lleva a la estación tocada en el plano.
-  if(S.sel.focoSt){ const el=document.getElementById("st-"+safeId(S.sel.focoSt)); S.sel.focoSt=""; if(el){ el.scrollIntoView({block:"start"}); el.classList.add("foco"); } }
+  app.querySelectorAll("[data-mov]").forEach(b=>b.onclick=()=>{ const [pid,i,k]=JSON.parse(b.dataset.mov);
+    const v=movimientosDelDia(S.sel.fecha,"","",Date.now()).find(x=>x.p._id===pid), seg=v?.segs[i], m=seg?.movs.find(x=>x.k===k); if(!m||m.hecho) return;
+    confirmBox(`¿Confirmar que se movieron ${fmtN(m.qty)} pzs de ${v.p.ensamble} de ${nombrePaso(seg.a)} a ${nombrePaso(seg.b)}?`,"Confirmar",()=>confirmarMovimiento(v,seg,m)); });
+  bindPlegables(app);
+  app.querySelectorAll("[data-val-ok],[data-val-falta]").forEach(b=>b.onclick=()=>{ const k=b.dataset.valOk||b.dataset.valFalta, x=val?.[k]; if(!x) return;
+    if(b.dataset.valOk) registrarValidacion(x,true); else openFaltaMaterial(x); });
+  // Desde el layout: lleva a la estación tocada en el plano (y la abre).
+  if(S.sel.focoSt){ const el=document.getElementById("st-"+safeId(S.sel.focoSt)); S.sel.focoSt=""; if(el){ el.open=true; marcarSec(el.dataset.sec,true); el.scrollIntoView({block:"start"}); el.classList.add("foco"); } }
 }
 // Producto terminado de un plan: a qué estaciones se mueve, cuánto y cuándo, y cuánto va al almacén.
 function flujoProd(r,now){
@@ -100,13 +134,15 @@ function lineCtl(linea,plans,now){
     <div class="ctl-plans">${plans.map(p=>{
       const confirmed=Object.values(S.surtidos).some(r=>r.planId===p._id);
       const act=!ops?"":!planStart(p)?`<button class="btn ok" data-start-plan="${p._id}">Iniciar ensamble</button>`
-        :(!p.inicioReal&&!confirmed?`<button class="btn ghost" data-unstart-plan="${p._id}" title="El ensamble no arrancó al inicio del turno: deja sus surtidos en espera hasta que se inicie">No ha arrancado</button>`:"");
+        :(!p.inicioReal&&!p.despuesDe&&!confirmed?`<button class="btn ghost" data-unstart-plan="${p._id}" title="El ensamble no arrancó al inicio del turno: deja sus surtidos en espera hasta que se inicie">No ha arrancado</button>`:"");
       return `<div class="ctl-plan"><span class="grow"><b class="mono">${esc(p.ensamble)}</b> <span class="muted">·${p.wo?` WO <span class="mono">${esc(p.wo)}</span> ·`:""} ${esc(p.turno)} · ${fmtN(p.cantidad)} pzs</span></span>${startLabel(p)}${act}</div>`;
     }).join("")}</div>
   </div>`;
 }
 function startLabel(p){
   if(p.inicioReal) return `<span class="pill p-acc">Iniciado ${fmtT(new Date(p.inicioReal))}</span>`;
+  if(p.despuesDe){ const a=planPorId(p.despuesDe), s=planStart(p);
+    return a?`<span class="pill p-idle" title="Entra sola cuando termina la WO anterior">${s?`Entra ${fmtT(s)}`:"Entra"} al terminar WO ${esc(a.wo||a.ensamble)}</span>`:'<span class="pill p-warn">La WO anterior ya no está: iníciala a mano</span>'; }
   if(p.arranque==="manual") return '<span class="pill p-idle">Esperando arranque</span>';
   return `<span class="small muted">Inicio de turno ${esc(cfg().turnos[p.turno]?.inicio||"")}</span>`;
 }
@@ -195,7 +231,7 @@ function npRow({p,it,statuses,nxt},now){
       <div class="plan-line">${esc(p.ensamble)}${p.wo?` · WO <span class="mono">${esc(p.wo)}</span>`:""} · ${esc(p.turno)} · ${fmtN(p.cantidad)} pzs</div>
       <div class="np-meta"><span>Cada <b>${fmtInterval(it.intervalMin)}</b></span><span>Surtir <b>${fmtN(it.repl)}</b></span><span>Reorden en <b>${fmtN(it.rop)}</b> / ${fmtN(it.cap)}</span><span>Consumo <b>${fmtN(it.rate,1)}</b>/h</span></div></div>
     <div class="np-act">${allDone?'<span class="pill p-ok">Completo</span>':`${pillOf(nxt.s.key)}<span class="mono small">${nxt.t.at?fmtT(nxt.t.at):"En pausa"} · ${fmtN(nxt.t.qty)} pzs</span>
-      ${can.confirm()&&nxt.t.at?`<button class="btn ${nxt.s.key==="due"?"ok":"pri"}" data-confirm='${esc(JSON.stringify([p._id,nxt.t.k,it.estacion,it.np]))}'>Confirmar surtido</button>`:""}`}
+      ${can.confirm()&&nxt.t.at&&!modoValidacion()?`<button class="btn ${nxt.s.key==="due"?"ok":"pri"}" data-confirm='${esc(JSON.stringify([p._id,nxt.t.k,it.estacion,it.np]))}'>Confirmar surtido</button>`:""}`}
       ${can.ops()?`<button class="btn ghost" data-recount='${esc(JSON.stringify([p._id,it.estacion,it.np]))}'>Recontar material</button>`:""}</div>
     ${flujoTag(p,it)}
     ${rc?`<div class="recount-line">Reconteo ${fmtT(new Date(rc.ts))}: ${fmtN(rc.cantidad)} pzs (esperado ≈ ${fmtN(rc.esperado)}) · ${esc(rc.motivo)} · ${esc(rc.porNombre)}</div>`:""}
@@ -210,12 +246,21 @@ function flujoTag(p,it){
 }
 const fmtInterval=m=>m>=60?(Math.floor(m/60)+" h "+String(Math.round(m%60)).padStart(2,"0")+" min"):Math.max(1,Math.round(m))+" min";
 
-function openConfirm(p,it,trip){
+// sencillo: versión de la pantalla Surtir (letras grandes, una sola instrucción).
+function openConfirm(p,it,trip,sencillo){
   const root=document.getElementById("modal-root");
   // Quien surte es el materialista con sesión; quien recibe solo escanea su gafete y con eso queda registrado.
   const s=S.me;
   if(!trip||!trip.at) return toast("La línea está detenida: el surtido queda en pausa hasta reanudarla.");
-  root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="mc-t">
+  if(sencillo) root.innerHTML=`<div class="scrim"><div class="panel modal mc-sencillo" role="dialog" aria-modal="true" aria-labelledby="mc-t">
+    <div class="ph"><h3 id="mc-t">¿Quién lo recibe?</h3><button class="btn ghost" id="mc-x">Cancelar</button></div>
+    <div class="pb">
+      <div class="mc-que"><b>${fmtN(trip.qty)} piezas</b> de <span class="mono">${esc(it.np)}</span><br>a la línea <b>${esc(p.linea)}</b> · estación <b>${esc(it.estacion)}</b></div>
+      <label for="mc-r" class="mc-instr">Pide a quien recibe que escanee su gafete aquí</label>
+      <input id="mc-r" class="badge-in mc-gafete" autocomplete="off" inputmode="numeric" placeholder="Gafete">
+      <div class="err" id="mc-err"></div>
+    </div></div></div>`;
+  else root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="mc-t">
     <div class="ph"><h3 id="mc-t">Confirmar surtido</h3><button class="btn ghost" id="mc-x">Cancelar</button></div>
     <div class="pb">
       <div class="note"><b class="mono">${esc(it.np)}</b> · ${fmtN(trip.qty)} pzs → Línea <b>${esc(p.linea)}</b>, estación <b>${esc(it.estacion)}</b>${p.wo?` · WO <b class="mono">${esc(p.wo)}</b>`:""}<br>Programado ${fmtT(trip.at)} · surtido ${it.trips.indexOf(trip)+1} de ${it.trips.length} · Surte <b>${esc(s.nombre)}</b></div>
@@ -239,4 +284,28 @@ function openConfirm(p,it,trip){
     if(ok){ close(); toast(`Surtido registrado: ${it.np} en ${p.linea}/${it.estacion}. Recibió ${r.nombre}.`); }
     else { inp.disabled=false; inp.select(); }
   };
+}
+
+// Movimientos de material por ruta: siguiente movimiento de cada tramo y material en tránsito en cada paso.
+function panelMovimientos(mvs){
+  const segs=mvs.flatMap(v=>v.segs), venc=segs.reduce((n,s)=>n+s.movs.filter(m=>m.estado==="vencido").length,0);
+  const prox=segs.map(s=>s.sig).filter(m=>m&&m.at&&m.estado!=="vencido").sort((a,b)=>a.at-b.at)[0];
+  const puede=can.mover();
+  const pillMov={vencido:"p-bad",proximo:"p-warn",programado:"p-idle",pausa:"p-warn",espera:"p-idle"}, txtMov={vencido:"Vencido",proximo:"Próximo",programado:"Programado",pausa:"En pausa",espera:"Espera llegada"};
+  const cuerpo=mvs.map(v=>`<div class="flujo-prod">
+    <div class="flujo-cab"><span class="st-id">${esc(v.p.linea)}</span><b class="mono">${esc(v.p.ensamble)}</b><span class="muted">· ${esc(v.p.turno)} · ${fmtN(v.p.cantidad)} pzs</span>${v.espera?'<span class="pill p-idle">Esperando arranque</span>':""}</div>
+    ${v.espera?"":`<div class="ru-transito">${v.transito.map(t=>`<span class="ru-t"><b>${t.i+1}</b> ${esc(nombrePaso(t.paso))}: ${t.fin?`<b>${fmtN(t.entra)}</b> recibidas`:`<b>${fmtN(t.hay)}</b> ${t.i===0?"producidas sin mover":"en tránsito"}`}</span>`).join('<span class="muted">→</span>')}</div>
+    ${v.segs.map(s=>{ const m=s.sig; return `<div class="flujo-dest"><div style="min-width:0">${s.i+1}→${s.i+2} <b>${esc(nombrePaso(s.a))}</b> → <b>${esc(nombrePaso(s.b))}</b> <span class="muted small">${esc(TIPO_PASO[s.b.tipo]||"")}${s.b.destino?" · "+esc(s.b.destino):""}</span>
+        <div class="small muted">${fmtN(s.cont)} pzs por movimiento · movidas ${fmtN(s.movidas)} de ${fmtN(v.p.cantidad)}</div></div>
+      <div class="np-act">${m?`<span class="pill ${pillMov[m.estado]}">${txtMov[m.estado]}</span><span class="mono small">Mover ${fmtN(m.qty)} pzs${m.at?" · "+fmtT(m.at):""}</span>${puede&&m.at&&m.estado!=="espera"?`<button class="btn pri" data-mov='${esc(JSON.stringify([v.p._id,s.i,m.k]))}'>Confirmar movimiento</button>`:""}`:'<span class="pill p-ok">Movido</span>'}</div></div>`; }).join("")}`}
+  </div>`).join("");
+  return plegable("movimientos","","<h3>Movimientos de material</h3>",`<span class="muted small">${mvs.length} ensamble${mvs.length>1?"s":""} con ruta</span>${venc?`<span class="pill p-bad">${venc} vencido${venc>1?"s":""}</span>`:prox?`<span class="pill p-idle">Siguiente ${fmtT(prox.at)}</span>`:""}`,
+    `<p class="muted small" style="margin:8px 16px 0">Según la ruta configurada en el layout: cada movimiento sale al producirse sus piezas (UPH del plan).</p>${cuerpo}`,'style="margin-bottom:16px"');
+}
+
+// Barra de validación de una estación (modelo de cobertura por validación).
+function barraValidacion(x){
+  const e=x.e, k=x.linea+"|"+x.estacion;
+  return `<div class="val-bar">${pillVal(e)}<span class="small muted">${e.ult?`Última: ${fmtT(new Date(e.ult.ts))} · ${esc(e.ult.porNombre||"")}`:"Sin validar en este turno"}${e.k==="falta"?` · falta ${e.faltan.map(esc).join(", ")}`:e.toca?` · siguiente ${fmtT(e.toca)}`:""}</span>
+    ${can.validar()?`<span class="row" style="margin-left:auto;gap:6px"><button class="btn ok" data-val-ok="${esc(k)}">Todo bien</button><button class="btn danger" data-val-falta="${esc(k)}">Falta material</button></span>`:""}</div>`;
 }
