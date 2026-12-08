@@ -20,7 +20,7 @@ const solicitudCampos=(n,g,email)=>`
   <div class="fld"><label for="s-nombre">Nombre completo</label><input id="s-nombre" value="${esc(n||"")}" autocomplete="name" required minlength="2" maxlength="80"></div>
   <div class="fld"><label for="s-gafete">Número de gafete</label><input id="s-gafete" value="${esc(g||"")}" autocomplete="off" inputmode="numeric" required maxlength="30"></div>
   ${email===undefined?`<div class="fld"><label for="s-email">Correo</label><input id="s-email" type="email" autocomplete="email" required maxlength="120"></div>`:""}
-  <div class="fld"><label for="s-area">Área o línea <span class="muted">(opcional)</span></label><input id="s-area" maxlength="60" autocomplete="off"></div>`;
+  <div class="fld"><label for="s-area">Línea <span class="muted">(opcional)</span></label><input id="s-area" maxlength="60" autocomplete="off"></div>`;
 async function enviarSolicitud(email){
   const {error}=await Store.sb.from("sl_solicitudes_acceso").insert({nombre:ffv("s-nombre"),gafete:ffv("s-gafete"),email:email.toLowerCase(),area:ffv("s-area")||null});
   if(error&&error.code==="23505") throw new Error("Ya hay una solicitud pendiente con ese correo. El administrador la revisará.");

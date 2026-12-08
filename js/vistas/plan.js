@@ -67,10 +67,12 @@ function viewPlan(app){
   const fechasFijos=[...new Set([today(),sumarDias(today(),1),sumarDias(today(),2),S.sel.fecha])];
   const rows=[...Object.values(S.plan),...fechasFijos.flatMap(fijosEn)].sort((a,b)=>(b.fecha+a.turno+a.linea).localeCompare(a.fecha+b.turno+b.linea));
   const pend=rows.filter(p=>p.pendiente).sort((a,b)=>a.pendiente.ts-b.pendiente.ts);
+  // Por defecto solo lo que corre ahora y lo que viene (los turnos que ya terminaron se ven con «Ver también…»).
+  const ahora=Date.now(), vis=S.sel.planTodos?rows:rows.filter(p=>p.pendiente||shiftEnd(p.fecha,p.turno).getTime()>ahora).sort((a,b)=>shiftStart(a.fecha,a.turno)-shiftStart(b.fecha,b.turno)||ordenNum(a.linea,b.linea));
   const ens=Object.values(S.bom).map(b=>b.ensamble).sort();
   const libreTxt=fmtFechaHora(new Date(Date.now()+c.anticipacion*3600000));
   app.innerHTML=`
-  <div class="view-head"><div><h2>Plan de producción</h2><p>Qué ensamble corre, cuántas piezas, a qué UPH, en qué turno y en qué línea. Con el UPH se calcula el consumo por hora de cada NP del BOM (UPH × cantidad por unidad). El surtido de cada ensamble arranca cuando alguien presiona <b>Iniciar ensamble</b> en Surtido.</p></div>
+  <div class="view-head"><div><h2>Plan de producción</h2><p>Qué ensambles corren: en qué línea y turno, cuántas piezas y a qué UPH. El material del plan está en <b>Cortos</b>.</p></div>
   ${ed?`<div class="row">${can.baan()?'<button class="btn" data-baan-actualizar title="Trae de BAAN las WO del plan y el inventario">Actualizar de BAAN</button>':""}<button class="btn" id="tpl-plan">Plantilla Excel</button><label class="btn file-btn">Cargar Excel<input type="file" id="xl-plan" accept=".xlsx,.xls,.csv"></label></div>`:""}</div>
   ${ed&&c.anticipacion>0?`<div class="note" style="margin-bottom:16px">El plan se postea con <b>${fmtHoras(c.anticipacion)}</b> de anticipación al inicio del turno: ahora entran sin aprobación los turnos que inician del <b>${esc(libreTxt)}</b> en adelante. ${ap?"Como Gerencia, tus altas, cambios y bajas se aplican directo.":"Altas, cambios o bajas de turnos que inician antes se envían a <b>aprobación de Gerencia</b> y no cuentan en el surtido hasta aprobarse."}</div>`:""}
   ${botonesSecciones()}
@@ -83,7 +85,6 @@ function viewPlan(app){
       <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${ap?`<button class="btn ok" data-aprobar="${p._id}">Aprobar</button><button class="btn" data-rechazar="${p._id}">Rechazar</button>`
         :`<button class="btn ghost" data-cancelar="${p._id}">Cancelar solicitud</button>`}</div></td></tr>`).join("")}</tbody></table></div>`,'style="margin-bottom:16px;border-color:var(--warn)"',true):""}
   ${fijosPanel()}
-  ${materialPanel()}
   ${ed?plegable("plan-agregar","","<h3>Agregar al plan</h3>",`<span class="muted small">${can.baan()?"Por WO de BAAN o a mano":"A mano o por Excel"}</span>`,`<div class="pb">
     <form id="f-plan" class="row">
       <div class="fld"><label for="p-fecha">Fecha</label><input type="date" id="p-fecha" value="${S.sel.fecha}" required></div>
@@ -95,18 +96,19 @@ function viewPlan(app){
       <div class="fld"><label for="p-uph">UPH</label><input id="p-uph" type="number" min="1" class="w-xs" title="Unidades por hora del ensamble; con él se calcula el consumo de cada NP"></div>
       <button class="btn pri">Agregar al plan</button>
     </form></div>`,'style="margin-bottom:16px"',true):""}
-  ${plegable("plan-tabla","","<h3>Plan</h3>",resumenPlan(rows),`<div class="tbl-wrap"><table>
+  ${plegable("plan-tabla","",`<h3>${S.sel.planTodos?"Plan completo":"Ensambles que corren"}</h3>`,resumenPlan(vis),`<div class="pb" style="padding-bottom:0"><label class="small"><input type="checkbox" id="pl-todos" ${S.sel.planTodos?"checked":""}> Ver también los turnos que ya terminaron</label></div><div class="tbl-wrap"><table>
     <thead><tr><th>Fecha</th><th>Turno</th><th>Línea</th><th>Ensamble</th><th>WO</th><th class="num">Cantidad</th><th class="num">UPH</th><th class="num">Horas</th><th>BOM</th><th>Arranque</th>${ed?"<th></th>":""}</tr></thead>
-    <tbody>${rows.length?rows.map(p=>{const u=planUph(p),hasB=!!S.bom[safeId(p.ensamble)];return`<tr${p.pendiente?.tipo==="alta"||p.omitido?' style="opacity:.6"':""}>
+    <tbody>${vis.length?vis.map(p=>{const u=planUph(p),hasB=!!S.bom[safeId(p.ensamble)];return`<tr${p.pendiente?.tipo==="alta"||p.omitido?' style="opacity:.6"':""}>
       <td class="mono" style="white-space:nowrap">${esc(p.fecha)}</td><td>${esc(p.turno)}</td><td><b>${esc(p.linea)}</b></td><td class="mono">${esc(p.ensamble)}${p.pendiente?`<div><span class="pill p-warn" title="Pendiente de aprobación de Gerencia">${PEND_LABEL[p.pendiente.tipo]} pendiente</span></div>`:""}${p.original?`<div class="small muted" style="font-family:var(--f-body);white-space:nowrap">Rolado desde ${esc(p.original.fecha)} ${esc(p.original.turno)}</div>`:""}${p.items&&!p.fijo?`<div><span class="pill p-acc" title="Cargado desde la WO de BAAN: surte sus componentes">WO · ${p.items.length} comp.</span></div>`:""}${p.despuesDe?`<div class="small muted" style="font-family:var(--f-body)">Después de WO ${esc(planPorId(p.despuesDe)?.wo||"—")}</div>`:""}${p.fijo?`<div><span class="pill p-acc" title="${p.virtual?"Generado del ensamble fijo: UPH × horas libres del turno":"Turno de un ensamble fijo, guardado al iniciarlo o editarlo"}">Fijo</span>${p.omitido?' <span class="pill p-warn">No corre</span>':""}</div>`:""}${p.pendiente?.tipo==="alta"||p.omitido?"":flujoPlanTag(p)}</td>
       <td class="mono">${p.wo?esc(p.wo)+woInfo(p):'<span class="pill p-bad">Falta</span>'}</td><td class="num">${fmtN(p.cantidad)}</td><td class="num">${u?fmtN(u):'<span class="pill p-bad">Falta</span>'}</td><td class="num">${u?fmtN(p.cantidad/u,1):"—"}</td>
       <td>${hasB?'<span class="pill p-ok">Cargado</span>':'<span class="pill p-bad">Falta BOM</span>'}</td>
       <td>${startLabel(p)}</td>
-      ${ed?`<td><div class="row" style="flex-wrap:nowrap">${p.pendiente?'<span class="small muted">En aprobación</span>':p.omitido?`<button class="btn ghost" data-restaurar="${p._id}" ${needsApproval(p)?`disabled title="Inicia en menos de ${fmtHoras(cfg().anticipacion)}: pide a Gerencia que lo restaure"`:'title="Vuelve a correr este turno"'}>Restaurar</button>`:p.fijo?`<button class="btn ghost" data-edit-plan="${p._id}" title="Cambia solo este turno">Editar</button><button class="btn danger" data-del-plan="${p._id}" title="Este turno no corre; el ensamble fijo sigue en los demás">No corre</button>`:`${(rb=>`<button class="btn ghost" data-roll-plan="${p._id}" ${rb?`disabled title="${esc(rb)}"`:'title="Recorrer a otro turno sin aprobación"'}>Rolar</button>`)(rollBlock(p))}<button class="btn ghost" data-edit-plan="${p._id}">Editar</button><button class="btn danger" data-del-plan="${p._id}">Quitar</button>`}</div></td>`:""}</tr>`}).join(""):`<tr><td colspan="11" class="empty">No hay plan cargado. ${ed?"Agrega una fila arriba o carga el Excel del plan.":""}</td></tr>`}</tbody>
+      ${ed?`<td><div class="row" style="flex-wrap:nowrap">${p.pendiente?'<span class="small muted">En aprobación</span>':p.omitido?`<button class="btn ghost" data-restaurar="${p._id}" ${needsApproval(p)?`disabled title="Inicia en menos de ${fmtHoras(cfg().anticipacion)}: pide a Gerencia que lo restaure"`:'title="Vuelve a correr este turno"'}>Restaurar</button>`:p.fijo?`<button class="btn ghost" data-edit-plan="${p._id}" title="Cambia solo este turno">Editar</button><button class="btn danger" data-del-plan="${p._id}" title="Este turno no corre; el ensamble fijo sigue en los demás">No corre</button>`:`${(rb=>`<button class="btn ghost" data-roll-plan="${p._id}" ${rb?`disabled title="${esc(rb)}"`:'title="Recorrer a otro turno sin aprobación"'}>Rolar</button>`)(rollBlock(p))}<button class="btn ghost" data-edit-plan="${p._id}">Editar</button><button class="btn danger" data-del-plan="${p._id}">Quitar</button>`}</div></td>`:""}</tr>`}).join(""):`<tr><td colspan="11" class="empty">${rows.length?"No hay ensambles corriendo ni por correr. Marca «Ver también los turnos que ya terminaron» para ver los anteriores.":`No hay plan cargado. ${ed?"Agrega una fila arriba o carga el Excel del plan.":""}`}</td></tr>`}</tbody>
   </table></div>`,"",true)}`;
   bindBaan(app);
   bindPlegables(app);
   bindFijos(app);
+  const tod=document.getElementById("pl-todos"); if(tod) tod.onchange=()=>{ S.sel.planTodos=tod.checked; render(); };
   app.querySelectorAll("[data-aprobar],[data-rechazar]").forEach(b=>b.onclick=()=>{
     const ok=!!b.dataset.aprobar, p=S.plan[b.dataset.aprobar||b.dataset.rechazar]; if(!p?.pendiente) return;
     const t=p.pendiente.tipo, que=`${PEND_LABEL[t].toLowerCase()} de ${p.ensamble} (${p.fecha}, ${p.linea})`;
@@ -124,6 +126,9 @@ function viewPlan(app){
   if(S.sel.formPlan) CAMPOS.forEach(id=>{ const el=document.getElementById(id), v=S.sel.formPlan[id]; if(el&&v!=null&&v!=="") el.value=v; });
   const recordar=()=>{ S.sel.formPlan={}; CAMPOS.forEach(id=>{ const el=document.getElementById(id); if(el) S.sel.formPlan[id]=el.value; }); };
   fp.addEventListener("input",recordar); fp.addEventListener("change",recordar);
+  // La línea del BOM se propone al elegir el ensamble (si aún no hay línea); manda lo que se capture en el plan.
+  document.getElementById("p-ens").addEventListener("change",()=>{ const l=bomDe(ffv("p-ens"))?.produce?.linea, el=document.getElementById("p-linea");
+    if(l&&el&&!el.value){ el.value=l; recordar(); } });
   // Cargar el plan por WO (escritorio): trae de BAAN el ensamble y sus componentes; fecha, turno, línea y UPH del formulario.
   const woB=document.getElementById("p-wo-baan");
   if(woB) woB.onclick=()=>{ recordar(); openPlanWo(); };

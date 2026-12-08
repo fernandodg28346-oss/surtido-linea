@@ -139,7 +139,7 @@ En **Editar layout → Rutas** se toca un área y se elige el ensamble que corre
 
 ### Flujo entre procesos
 
-El flujo se define en el BOM: si el BOM de un ensamble tiene como NP a otro ensamble, ese **subensamble** se produce en su línea y se consume en la estación del ensamble que lo lleva. El ensamble final (empaque) es el que no es subensamble de ningún otro. Cada ensamble indica en su BOM **Se produce en** (línea y, opcional, estación); si no se captura, se toma la línea donde está planeado.
+El flujo se define en el BOM: si el BOM de un ensamble tiene como NP a otro ensamble, ese **subensamble** se produce en su línea y se consume en la estación del ensamble que lo lleva. El ensamble final (empaque) es el que no es subensamble de ningún otro. **Manda el plan:** un ensamble se produce en la línea donde está planeado (o donde corre como ensamble fijo). La **Línea sugerida** del BOM solo se propone al capturar el plan y se usa si el ensamble no está en el plan.
 
 En la vista **Layout**, **Flujo** elige un ensamble final y dibuja flechas del lugar donde se produce cada subensamble al lugar donde se consume, con la tabla de pasos debajo (subensamble, dónde se produce y se consume, pza/u y empaque). Los pasos sin zona en el mapa se listan en gris.
 
@@ -207,10 +207,25 @@ Pantalla para quien surte (Materialista y Líder de línea la ven primero): una 
 En **Ajustes → Modelos de medición** el administrador elige cómo se mide la cobertura de material (`sl_config`, documento `medicion`):
 
 - **Modelo de cobertura por BAAN** (se prende o apaga): inventario de BAAN contra el plan — *Material para el plan*, avisos en Surtido y Cortos.
-- Toque del materialista, uno de dos:
+- Toque del materialista, uno de tres:
   - **Modelo de surtido por gafete** (como siempre): cada surtido se confirma con «Entregado» y el gafete de quien recibe.
   - **Modelo de cobertura por validación**: el materialista revisa la **estación completa** y toca **Todo bien** o **Falta material** (marca qué NP falta), cada *N* minutos (*Validar cada*). No se confirma NP por NP. Surtir muestra la estación que toca validar; Surtido, Líneas y Layout muestran el estado de cada estación (validada, toca validar, validación vencida, falta material) y Métricas, el resumen de validaciones y los faltantes. Se guarda en `sl_eventos` (tipo `validacion`).
+  - **Modelo de cobertura por conteo**: en cada visita el materialista **cuenta las piezas** de cada material de la estación (*Contar la estación*) y los siguientes surtidos se recalculan con lo contado (más o menos). Un material en 0 cuenta como *falta material*.
+- **Validación con dos conceptos (BAAN y físico):** en los modelos de validación y de conteo, cada estación muestra su estado **físico** (lo que validó o contó el materialista) y su estado en **BAAN** (si el inventario cubre sus NP hasta el fin del turno siguiente: hay material, traer de almacén o no alcanza).
+- **Proceso de mover WIP (producto terminado)** (se prende o apaga): botón **Mover producto terminado** en Surtir y en el control de línea de Surtido: cuántas piezas del ensamble salen de la línea y a dónde van (otra línea o almacén). Se guarda en `sl_eventos` (tipo `wip`) y Métricas muestra el resumen. Permiso *Mover producto terminado (WIP)*.
 - **Hay de más · contar** (modelo de validación): si el materialista encuentra más material del esperado, cuenta **toda la estación** (piezas de cada NP). Cada NP con más piezas de las esperadas guarda un reconteo y su siguiente surtido se recalcula con su factor de uso (UPH × cantidad por pieza): se surte cuando lo contado baje al punto de reorden. Los NP sin piezas de más siguen igual. El conteo cuenta como «Todo bien». En este modelo, lo esperado en estación supone entregados los surtidos que ya tocaban.
+
+## Plan de producción (vista)
+
+La tabla del plan muestra por defecto solo **los ensambles que corren** (el turno actual y los que vienen); *Ver también los turnos que ya terminaron* muestra todo. El material del plan está en **Cortos**.
+
+## Datos guardados
+
+Todo se guarda en la base de datos de Supabase del proyecto, en las tablas `sl_*` (Control de Personal usa otras tablas del mismo proyecto). **Ajustes → Datos guardados** muestra qué hay en cada tabla (lo cargado en el equipo; surtidos y eventos de la fecha elegida) y **Descargar respaldo (Excel)** baja una hoja por tabla.
+
+## Idioma (Español / English)
+
+El botón **English / Español** del menú cambia el idioma en ese equipo. La app traduce lo que aparece en pantalla con el diccionario de `js/idioma.js`; los datos (NP, WO, nombres) no se traducen y los Excel que se descargan siguen en español. Para traducir un texto nuevo, se agrega al diccionario.
 
 ## Secciones plegables
 
@@ -230,8 +245,8 @@ Pestaña **UPL monitor** (versión de escritorio; Planeador, Gerencia, Superviso
 La pestaña **Cortos** (Planeador, Gerencia, Supervisor y administrador; se puede dar a otros roles en *Permisos por rol*) genera el listado de materiales del plan en el periodo que se elija (fecha y turno de inicio y de fin, hasta 31 días, y opcionalmente una línea) contra el inventario de BAAN:
 
 - **Requerido** de cada plan = cantidad × cantidad por unidad − lo ya surtido a la línea para ese plan. No cuenta subensambles (se producen en otra línea).
-- Los planes se cubren **en orden de arranque**, y cada NP **en cascada**: primero los **bancos**, luego el **almacén local**, luego **otros almacenes**; lo que no alcanza es **corto**.
-- **Por plan:** si cubre o no, cuántas piezas alcanzan con el material disponible y qué NP están en corto. **Por material:** requerido, existencia en bancos, almacén local y otros almacenes, con qué se cubre y cuánto falta.
+- Los planes se cubren **en orden de arranque**, y cada NP **en cascada**: primero el **banco de línea**, luego el **banco almacén local**, luego el **almacén externo** y luego **otros almacenes**; lo que no alcanza es **corto**.
+- **Por plan:** si cubre o no, cuántas piezas alcanzan con el material disponible y qué NP están en corto. **Por material:** requerido, existencia en banco de línea, banco almacén local, almacén externo y otros almacenes, con qué se cubre y cuánto falta.
 - **Descargar Excel** genera las dos hojas (Materiales y Planes).
 
 ## Ajustes al programa de surtido
@@ -289,7 +304,7 @@ Queda en `escritorio/dist/`: la carpeta `Surtido de Linea` (abrir `Surtido de Li
 - **Ensambles fijos por WO:** en *Agregar / Editar ensamble fijo*, **Cargar WO** trae el ensamble y los componentes de la WO con su estación y máximo (misma ventana del plan por WO); cada turno del fijo surte esos componentes en lugar del BOM (*Usar el BOM* lo regresa al BOM).
 - **Varias WO en fila:** en *Cargar WO* se pueden escribir varias WO separadas por coma (p. ej. `AKX013284, AKX013285`). Se cargan una por una (*Postear y seguir*) y quedan en fila en la misma línea: la primera arranca como siempre y cada una **entra sola al terminar la anterior** (su arranque + cantidad ÷ UPH, sin contar paros); sus surtidos empiezan a esa hora. Si se quita la anterior, la siguiente se inicia a mano.
 - **Plan por WO (Cargar WO):** con fecha, turno y línea elegidos, el planner escribe la WO y la app trae de BAAN el ensamble (HEADER_ITEM), la orden y lo construido, y cada componente con su cantidad requerida para toda la orden (T$QUNE, tabla de componentes de la WO). Por unidad = requerida ÷ orden; **falta surtir** = requerida − construido × por unidad (con otra cantidad a planear, cantidad × por unidad). Se asigna a cada componente su **estación** y su **máximo en estación** (capacidad: cada surtido llena hasta ahí y se repone en el punto de reorden); se recuerdan en el BOM del ensamble para la próxima WO. Al postear, el plan guarda sus componentes y Surtido surte esos componentes (no el BOM). En la tabla, cada WO muestra la orden, lo construido y lo que falta por correr, con aviso si el plan pide más.
-- **Material para el plan:** los surtidos pendientes hasta el fin del turno siguiente (mismo cálculo que Surtido, sin subensambles) contra el inventario *Net* de BAAN. En **Ajustes → Inventario de BAAN** cada almacén se marca como **Banco** (almacén de la línea), **almacén local** o no cuenta. Primero cuenta lo que hay en los bancos; si no alcanza, lo que hay en el almacén local (*Traer X del local*); si tampoco alcanza, *Faltan X*. Se muestra en Plan de producción y como aviso en Surtido, con lo que hay en otros almacenes.
+- **Material para el plan:** los surtidos pendientes hasta el fin del turno siguiente (mismo cálculo que Surtido, sin subensambles) contra el inventario *Net* de BAAN. En **Ajustes → Inventario de BAAN** cada almacén se marca como **Banco de línea**, **Banco almacén local**, **Almacén externo** o no cuenta. Primero cuenta el banco de línea; si no alcanza, el banco almacén local y luego el almacén externo (*Traer X del…*); si tampoco alcanza, *Faltan X*. Se muestra en **Cortos** y como aviso en Surtido, con lo que hay en otros almacenes.
 - **Actualizar de BAAN** (Plan y Ajustes) trae las WO del plan (desde ayer y de los ensambles fijos) y el inventario de los NP de los BOM. En **Ajustes → Conexión a SQL Server** se puede activar que un equipo lo haga solo, cada los minutos que se indiquen (de 5 a 720; 30 por defecto).
 
 Notas: el programa no está firmado, así que Windows puede mostrar «Windows protegió tu PC» (*Más información → Ejecutar de todas formas*); el nombre interno va sin acento porque Supabase rechaza caracteres fuera de ASCII en el User-Agent; «¿Olvidaste tu contraseña?» por correo no funciona en el escritorio (el administrador la restablece desde Usuarios). Si se cambia la versión de supabase-js o de SheetJS en `index.html`, hay que actualizar `escritorio/vendor/`; el script avisa si no las encuentra.

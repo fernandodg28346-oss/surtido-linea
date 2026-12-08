@@ -37,9 +37,10 @@ function viewSurtir(app){
       ${paro?`<div class="sr-aviso">La línea está detenida: espera a que reanude.</div>`
         :can.confirm()?`<button class="sr-boton" id="sr-ok">ENTREGADO</button>`:`<div class="sr-aviso">Pide a quien confirma surtidos que lo registre.</div>`}
     </div>
-    ${resto.length?`<div class="sr-sigue"><div class="muted">Después:</div>${resto.map(x=>`<div class="sr-fila"><span class="sem sem-${color(x.estado)}"></span><b>${hora(x.t.at)}</b><span>${fmtN(x.t.qty)} pzs de <span class="mono">${esc(x.it.np)}</span></span><span class="muted">${esc(x.p.linea)} · est. ${esc(x.it.estacion)}</span></div>`).join("")}</div>`:""}`}`;
+    ${resto.length?`<div class="sr-sigue"><div class="muted">Después:</div>${resto.map(x=>`<div class="sr-fila"><span class="sem sem-${color(x.estado)}"></span><b>${hora(x.t.at)}</b><span>${fmtN(x.t.qty)} pzs de <span class="mono">${esc(x.it.np)}</span></span><span class="muted">${esc(x.p.linea)} · est. ${esc(x.it.estacion)}</span></div>`).join("")}</div>`:""}`}${wipSurtir(linea,now)}`;
   app.querySelectorAll("[data-sr-linea]").forEach(b=>b.onclick=()=>{ guardarLocal("sl_surtir_linea",b.dataset.srLinea); render(); });
   const ok=document.getElementById("sr-ok"); if(ok) ok.onclick=()=>openConfirm(sig.p,sig.it,sig.t,true);
+  bindWipSurtir(app);
 }
 
 // Modelo de cobertura por validación: la tarjeta pide validar la estación completa con un toque.
@@ -54,25 +55,41 @@ function viewValidar(app,now,lineasTurno,linea){
   app.innerHTML=`
   <div class="sr-cab"><div><div class="sr-hola">Hola, ${esc((S.me?.nombre||"").split(" ")[0])}</div>
     <div class="muted">${turno?`Turno ${esc(turno.turno)} · ${esc(c.turnos[turno.turno]?.inicio||"")} a ${esc(c.turnos[turno.turno]?.fin||"")}`:"Fuera de turno"}</div></div>
-    ${xs.length?`<div class="sr-faltan"><b>${pend}</b> ${pend===1?"estación":"estaciones"} por validar de ${xs.length}</div>`:""}</div>
+    ${xs.length?`<div class="sr-faltan"><b>${pend}</b> ${pend===1?"estación":"estaciones"} por ${modoConteo()?"contar":"validar"} de ${xs.length}</div>`:""}</div>
   ${lineasTurno.length>1?`<div class="sr-lineas"><span class="muted">¿Qué línea surtes?</span>${["",...lineasTurno].map(l=>`<button class="sr-linea ${l===linea?"on":""}" data-sr-linea="${esc(l)}">${l?esc(l):"Todas"}</button>`).join("")}</div>`:""}
   ${!xs.length?`<div class="sr-card sr-listo"><div class="sr-icono">✓</div><div class="sr-grande">Sin estaciones</div><div class="sr-medio">No hay ensambles corriendo en este turno${linea?" en "+esc(linea):""}.</div></div>`
   :!sig?`<div class="sr-card sr-listo"><div class="sr-icono">✓</div><div class="sr-grande">Todo validado</div><div class="sr-medio">${prox?`Siguiente validación: <b>${esc(prox.linea)} · estación ${esc(prox.estacion)}</b> a las <b>${fmtT(prox.e.toca)}</b>`:""}</div></div>`
   :`<div class="sr-card sr-${color(sig.e.k)}">
-      <div class="sr-estado">${sig.e.k==="falta"?"FALTA MATERIAL":sig.e.k==="due"?"YA ES TARDE":"TOCA VALIDAR"}</div>
+      <div class="sr-estado">${sig.e.k==="falta"?"FALTA MATERIAL":sig.e.k==="due"?"YA ES TARDE":modoConteo()?"TOCA CONTAR":"TOCA VALIDAR"}</div>
       <div class="sr-medio">Revisa la estación</div>
       <div class="sr-grande">${esc(sig.estacion)}</div>
       <div class="sr-medio">de la línea <b>${esc(sig.linea)}</b></div>
       ${sig.e.k==="falta"?`<div class="sr-aviso">Faltaba: ${sig.e.faltan.map(n=>`<span class="mono">${esc(n)}</span>`).join(", ")}</div>`:""}
       <div class="sr-nps">${sig.nps.map(n=>`<span class="mono">${esc(n.np)}</span>`).join("")}</div>
       ${sig.sig?`<div class="sr-medio">Siguiente surtido: <b>${fmtT(sig.sig.at)}</b> · ${fmtN(sig.sig.qty)} pzs de <span class="mono">${esc(sig.sig.np)}</span></div>`:""}
-      ${puede?`<div class="sr-botones"><button class="sr-boton" id="vl-ok">TODO BIEN</button><button class="sr-boton sr-boton-rojo" id="vl-falta">FALTA MATERIAL</button><button class="sr-boton sr-boton-sec" id="vl-mas">HAY DE MÁS · CONTAR</button></div>`
+      ${pillBaan(baanEstacion(sig))?`<div class="sr-baan">Físico: ${pillVal(sig.e)} ${pillBaan(baanEstacion(sig))}</div>`:""}
+      ${puede&&modoConteo()?`<div class="sr-botones sr-uno"><button class="sr-boton" id="vl-contar">CONTAR LA ESTACIÓN</button></div>`
+        :puede?`<div class="sr-botones"><button class="sr-boton" id="vl-ok">TODO BIEN</button><button class="sr-boton sr-boton-rojo" id="vl-falta">FALTA MATERIAL</button><button class="sr-boton sr-boton-sec" id="vl-mas">HAY DE MÁS · CONTAR</button></div>`
         :`<div class="sr-aviso">Pide a quien valida estaciones que lo registre.</div>`}
     </div>`}
-  ${xs.length?`<div class="sr-sigue"><div class="muted">Estaciones del turno:</div>${xs.filter(x=>x!==sig).slice(0,8).map(x=>`<div class="sr-fila"><span class="sem sem-${color(x.e.k)}"></span><b>${esc(x.linea)} · ${esc(x.estacion)}</b>${pillVal(x.e)}<span class="muted">${x.e.k==="ok"?"validar "+fmtT(x.e.toca):x.e.k==="falta"?"falta "+x.e.faltan.length+" NP":""}${x.sig?` · surtir ${fmtT(x.sig.at)}`:""}</span></div>`).join("")}</div>`:""}`;
+  ${xs.length?`<div class="sr-sigue"><div class="muted">Estaciones del turno:</div>${xs.filter(x=>x!==sig).slice(0,8).map(x=>`<div class="sr-fila"><span class="sem sem-${color(x.e.k)}"></span><b>${esc(x.linea)} · ${esc(x.estacion)}</b>${pillVal(x.e)}${pillBaan(baanEstacion(x))}<span class="muted">${x.e.k==="ok"?"validar "+fmtT(x.e.toca):x.e.k==="falta"?"falta "+x.e.faltan.length+" NP":""}${x.sig?` · surtir ${fmtT(x.sig.at)}`:""}</span></div>`).join("")}</div>`:""}${wipSurtir(linea,now)}`;
   app.querySelectorAll("[data-sr-linea]").forEach(b=>b.onclick=()=>{ guardarLocal("sl_surtir_linea",b.dataset.srLinea); render(); });
   const ok=document.getElementById("vl-ok"), falta=document.getElementById("vl-falta");
   if(ok) ok.onclick=()=>registrarValidacion(sig,true);
   if(falta) falta.onclick=()=>openFaltaMaterial(sig);
-  const mas=document.getElementById("vl-mas"); if(mas) mas.onclick=()=>openContarEstacion(sig);
+  const mas=document.getElementById("vl-mas"); if(mas) mas.onclick=()=>openContarEstacion(sig,false);
+  const contar=document.getElementById("vl-contar"); if(contar) contar.onclick=()=>openContarEstacion(sig,true);
+  bindWipSurtir(app);
+}
+
+// Producto terminado (WIP): los ensambles que ya arrancaron en el turno, con su botón para moverlo.
+function wipSurtir(linea,now){
+  if(!can.wip()) return "";
+  const a=turnoActual(now); if(!a) return "";
+  const ps=activePlans(a.fecha).filter(p=>p.turno===a.turno&&(!linea||p.linea===linea)&&planStart(p));
+  if(!ps.length) return "";
+  return `<div class="sr-sigue"><div class="muted">Producto terminado:</div>${ps.map(p=>`<div class="sr-fila"><b>${esc(p.linea)}</b><span class="mono">${esc(p.ensamble)}</span><span class="muted">movido ${fmtN(wipDe(p._id))} de ${fmtN(p.cantidad)}</span><button class="btn" style="margin-left:auto" data-wip="${esc(p._id)}">Mover producto terminado</button></div>`).join("")}</div>`;
+}
+function bindWipSurtir(app){
+  app.querySelectorAll("[data-wip]").forEach(b=>b.onclick=()=>{ const p=activePlans().find(x=>x._id===b.dataset.wip)||S.plan[b.dataset.wip]; if(p) openWip(p); });
 }

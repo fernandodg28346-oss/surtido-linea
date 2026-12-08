@@ -35,6 +35,7 @@ function render(soft){
   document.getElementById("who").innerHTML=`<span class="nm" title="${esc(Store.email)}">${esc(S.me.nombre)}</span><span class="role">${esc(ROLES[S.me.rol].label)}</span><span class="ver" title="Versión de la app">${esc(versionApp())}</span>
     <div class="acts"><button id="avisos" title="Avisos" aria-label="Avisos${sinLeer?": "+sinLeer+" sin leer":""}">${ic('<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 003.4 0"/>')}<span class="t">Avisos</span>${sinLeer?`<span class="tab-n">${sinLeer}</span>`:""}</button>
     <button id="chpass" title="Cambiar contraseña" aria-label="Cambiar contraseña">${ic('<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>')}<span class="t">Contraseña</span></button>
+    <button id="idioma" title="Idioma / Language" aria-label="Idioma / Language" data-no-tr>${ic('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>')}<span class="t">${IDIOMA==="en"?"Español":"English"}</span></button>
     <button id="theme" title="Cambiar tema" aria-label="Cambiar a tema ${curTheme()==="dark"?"claro":"oscuro"}">${curTheme()==="dark"?ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>')+'<span class="t">Claro</span>':ic('<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>')+'<span class="t">Oscuro</span>'}</button>
     <button id="logout" title="Salir (${esc(S.me.nombre)})" aria-label="Salir">${ic('<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>')}<span class="t">Salir</span></button></div>`;
   document.getElementById("conn").textContent="● "+Store.email;
@@ -46,6 +47,7 @@ document.addEventListener("click",e=>{
   if(e.target.closest("#chpass")) openChangePassword();
   if(e.target.closest("#avisos")) openAvisos();
   if(e.target.closest("#theme")){ setTheme(curTheme()==="dark"?"light":"dark"); render(); }
+  if(e.target.closest("#idioma")) cambiarIdioma();
 });
 
 // Tema claro u oscuro: sin elegir, sigue al del sistema; cada equipo recuerda el que eligió.

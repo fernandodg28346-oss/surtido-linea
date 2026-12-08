@@ -73,7 +73,7 @@ function viewSurtido(app){
       `<p class="muted small" style="margin:8px 16px 0">Paros y arranques recorren el programa de surtido.</p>${ctlLines.map(l=>lineCtl(l,shown.filter(p=>p.linea===l),now)).join("")}`,'style="margin-bottom:16px"'); })():""}
   ${stList.length?`<div class="stations">${stList.map(st=>{ const id="st-"+safeId(st.linea+"|"+st.estacion);
     const v=val?.[st.linea+"|"+st.estacion];
-    return plegable(id,"station",`<h3><span class="st-id">${esc(st.linea)}</span> Estación ${esc(st.estacion)}</h3>`,v?`<span class="muted small">${st.rows.length} NP</span>${pillVal(v.e)}`:resumenEstacion(st),(v?barraValidacion(v):"")+st.rows.map(r=>npRow(r,now)).join(""),`id="${esc(id)}"`); }).join("")}</div>`
+    return plegable(id,"station",`<h3><span class="st-id">${esc(st.linea)}</span> Estación ${esc(st.estacion)}</h3>`,v?`<span class="muted small">${st.rows.length} NP</span>${pillVal(v.e)}${pillBaan(baanEstacion(v))}`:resumenEstacion(st),(v?barraValidacion(v):"")+st.rows.map(r=>npRow(r,now)).join(""),`id="${esc(id)}"`); }).join("")}</div>`
   :shown.length?"":`<div class="panel empty">No hay plan para ${esc(S.sel.fecha)}${S.sel.turno?" turno "+esc(S.sel.turno):""}. ${can.editPlan()?"Cárgalo en la pestaña Plan de producción.":"Pide al planeador que cargue el plan."}</div>`}`;
   document.getElementById("s-fecha").onchange=e=>cambiarFecha(e.target.value);
   document.getElementById("s-turno").onchange=e=>cambiarTurno(e.target.value);
@@ -95,8 +95,8 @@ function viewSurtido(app){
     const v=movimientosDelDia(S.sel.fecha,"","",Date.now()).find(x=>x.p._id===pid), seg=v?.segs[i], m=seg?.movs.find(x=>x.k===k); if(!m||m.hecho) return;
     confirmBox(`¿Confirmar que se movieron ${fmtN(m.qty)} pzs de ${v.p.ensamble} de ${nombrePaso(seg.a)} a ${nombrePaso(seg.b)}?`,"Confirmar",()=>confirmarMovimiento(v,seg,m)); });
   bindPlegables(app);
-  app.querySelectorAll("[data-val-ok],[data-val-falta],[data-val-mas]").forEach(b=>b.onclick=()=>{ const k=b.dataset.valOk||b.dataset.valFalta||b.dataset.valMas, x=val?.[k]; if(!x) return;
-    if(b.dataset.valOk) registrarValidacion(x,true); else if(b.dataset.valMas) openContarEstacion(x); else openFaltaMaterial(x); });
+  app.querySelectorAll("[data-val-ok],[data-val-falta],[data-val-mas],[data-val-contar]").forEach(b=>b.onclick=()=>{ const k=b.dataset.valOk||b.dataset.valFalta||b.dataset.valMas||b.dataset.valContar, x=val?.[k]; if(!x) return;
+    if(b.dataset.valOk) registrarValidacion(x,true); else if(b.dataset.valContar) openContarEstacion(x,true); else if(b.dataset.valMas) openContarEstacion(x,false); else openFaltaMaterial(x); });
   // Desde el layout: lleva a la estación tocada en el plano (y la abre).
   if(S.sel.focoSt){ const el=document.getElementById("st-"+safeId(S.sel.focoSt)); S.sel.focoSt=""; if(el){ el.open=true; marcarSec(el.dataset.sec,true); el.scrollIntoView({block:"start"}); el.classList.add("foco"); } }
 }
@@ -135,7 +135,8 @@ function lineCtl(linea,plans,now){
       const confirmed=Object.values(S.surtidos).some(r=>r.planId===p._id);
       const act=!ops?"":!planStart(p)?`<button class="btn ok" data-start-plan="${p._id}">Iniciar ensamble</button>`
         :(!p.inicioReal&&!p.despuesDe&&!confirmed?`<button class="btn ghost" data-unstart-plan="${p._id}" title="El ensamble no arrancó al inicio del turno: deja sus surtidos en espera hasta que se inicie">No ha arrancado</button>`:"");
-      return `<div class="ctl-plan"><span class="grow"><b class="mono">${esc(p.ensamble)}</b> <span class="muted">·${p.wo?` WO <span class="mono">${esc(p.wo)}</span> ·`:""} ${esc(p.turno)} · ${fmtN(p.cantidad)} pzs</span></span>${startLabel(p)}${act}</div>`;
+      const wip=can.wip()&&planStart(p)?`<button class="btn" data-wip="${p._id}" title="Registrar producto terminado que sale de la línea">Mover producto terminado${wipDe(p._id)?` · ${fmtN(wipDe(p._id))} movidas`:""}</button>`:"";
+      return `<div class="ctl-plan"><span class="grow"><b class="mono">${esc(p.ensamble)}</b> <span class="muted">·${p.wo?` WO <span class="mono">${esc(p.wo)}</span> ·`:""} ${esc(p.turno)} · ${fmtN(p.cantidad)} pzs</span></span>${startLabel(p)}${act}${wip}</div>`;
     }).join("")}</div>
   </div>`;
 }
@@ -152,6 +153,7 @@ function stopBtn(fecha,linea){
     :`<button class="btn" data-stop="${esc(linea)}" style="border-color:var(--warn);color:var(--warn)">Línea detenida</button>`;
 }
 function bindLineOps(app){
+  bindWipSurtir(app);
   app.querySelectorAll("[data-stop]").forEach(b=>b.onclick=()=>openStop(b.dataset.stop));
   app.querySelectorAll("[data-resume]").forEach(b=>b.onclick=()=>{
     const e=S.eventos[b.dataset.resume]; if(!e) return;
@@ -195,7 +197,7 @@ function openRecount(p,it){
   const root=document.getElementById("modal-root"), now=Date.now();
   const est=estimateOnHand(it,now);
   const kDesde=it.trips.filter(t=>S.surtidos[t.id]).reduce((m,t)=>Math.max(m,t.k+1),0);
-  const motivos=["Material entregado por otra área (purga)","Conteo distinto al esperado","Material dañado o retirado","Otro"];
+  const motivos=["Material entregado por otra línea (purga)","Conteo distinto al esperado","Material dañado o retirado","Otro"];
   root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="rc-t">
     <div class="ph"><h3 id="rc-t">Recontar material</h3><button class="btn ghost" id="rc-x">Cancelar</button></div>
     <div class="pb">
@@ -307,5 +309,6 @@ function panelMovimientos(mvs){
 function barraValidacion(x){
   const e=x.e, k=x.linea+"|"+x.estacion;
   return `<div class="val-bar">${pillVal(e)}<span class="small muted">${e.ult?`Última: ${fmtT(new Date(e.ult.ts))} · ${esc(e.ult.porNombre||"")}`:"Sin validar en este turno"}${e.k==="falta"?` · falta ${e.faltan.map(esc).join(", ")}`:e.toca?` · siguiente ${fmtT(e.toca)}`:""}</span>
-    ${can.validar()?`<span class="row" style="margin-left:auto;gap:6px"><button class="btn ok" data-val-ok="${esc(k)}">Todo bien</button><button class="btn danger" data-val-falta="${esc(k)}">Falta material</button><button class="btn" data-val-mas="${esc(k)}">Hay de más · contar</button></span>`:""}</div>`;
+    ${can.validar()&&modoConteo()?`<span class="row" style="margin-left:auto;gap:6px"><button class="btn ok" data-val-contar="${esc(k)}">Contar la estación</button></span>`
+    :can.validar()?`<span class="row" style="margin-left:auto;gap:6px"><button class="btn ok" data-val-ok="${esc(k)}">Todo bien</button><button class="btn danger" data-val-falta="${esc(k)}">Falta material</button><button class="btn" data-val-mas="${esc(k)}">Hay de más · contar</button></span>`:""}</div>`;
 }

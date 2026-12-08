@@ -63,22 +63,22 @@ function bindSql(app){
     try{ await navigator.clipboard.writeText(txt); toast("Resultado copiado."); }catch(e){ toast("No se pudo copiar."); } });
 }
 
-// Ajustes → Inventario de BAAN: cada almacén es banco (de línea), el almacén local o no cuenta (para revisar el material del plan).
+// Ajustes → Inventario de BAAN: cada almacén es banco de línea, banco almacén local, almacén externo o no cuenta.
 function inventarioPanel(){
-  const inv=S.baan?.inventario, aL=almacenesLinea(), aLoc=almacenesLocal();
+  const inv=S.baan?.inventario, aL=almacenesLinea(), aLoc=almacenesLocal(), aExt=almacenesExterno();
   if(!inv&&!hayEscritorio()) return "";
-  const todos=[...new Set([...(inv?.almacenes||[]),...aL,...aLoc])].sort(ordenNum);
-  const tipo=w=>aL.includes(w)?"linea":aLoc.includes(w)?"local":"";
-  return `<div class="panel" style="margin-top:16px"><div class="ph"><div><h3>Inventario de BAAN</h3><span class="muted small">Primero cuenta lo que hay en los bancos; si no alcanza, lo que hay en el almacén local (hay que traerlo)</span></div>
+  const todos=[...new Set([...(inv?.almacenes||[]),...aL,...aLoc,...aExt])].sort(ordenNum);
+  const tipo=w=>aL.includes(w)?"linea":aLoc.includes(w)?"local":aExt.includes(w)?"externo":"";
+  return `<div class="panel" style="margin-top:16px"><div class="ph"><div><h3>Inventario de BAAN</h3><span class="muted small">Primero cuenta el banco de línea; si no alcanza, el banco almacén local y luego el almacén externo (hay que traerlo)</span></div>
     <div class="row">${inv?`<span class="small muted">Inventario al ${esc(fmtCuando(inv.actualizado))}${inv.consultaAl?` · consulta de BAAN ${esc(inv.consultaAl.replace("T"," ").slice(0,16))}`:""}</span>`:""}${hayEscritorio()?'<button class="btn" data-baan-actualizar>Actualizar de BAAN</button>':""}</div></div>
-    <div class="pb">${todos.length?`<div class="alm-lista">${todos.map(w=>`<label class="alm"><span class="mono">${esc(w)}</span><select data-alm="${esc(w)}"><option value="">No cuenta</option><option value="linea" ${tipo(w)==="linea"?"selected":""}>Banco</option><option value="local" ${tipo(w)==="local"?"selected":""}>Almacén local</option></select></label>`).join("")}</div>
-      <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="muted small" style="margin-right:auto">${aL.length} banco${aL.length===1?"":"s"} · ${aLoc.length} almacén local · ${todos.length-aL.length-aLoc.length} no cuentan</span><button class="btn pri" id="alm-guardar">Guardar almacenes</button></div>`
+    <div class="pb">${todos.length?`<div class="alm-lista">${todos.map(w=>`<label class="alm"><span class="mono">${esc(w)}</span><select data-alm="${esc(w)}"><option value="">No cuenta</option><option value="linea" ${tipo(w)==="linea"?"selected":""}>Banco de línea</option><option value="local" ${tipo(w)==="local"?"selected":""}>Banco almacén local</option><option value="externo" ${tipo(w)==="externo"?"selected":""}>Almacén externo</option></select></label>`).join("")}</div>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="muted small" style="margin-right:auto">${aL.length} banco de línea · ${aLoc.length} banco almacén local · ${aExt.length} externo · ${todos.length-aL.length-aLoc.length-aExt.length} no cuentan</span><button class="btn pri" id="alm-guardar">Guardar almacenes</button></div>`
       :'<p class="muted" style="margin:0">Aún no se ha traído el inventario. Presiona <b>Actualizar de BAAN</b> (en la versión de escritorio) para ver los almacenes.</p>'}</div></div>`;
 }
 function bindInventario(app){
   bindBaan(app);
   const g=document.getElementById("alm-guardar"); if(!g) return;
   g.onclick=async()=>{ const sel=[...app.querySelectorAll("[data-alm]")];
-    const lineas=sel.filter(x=>x.value==="linea").map(x=>x.dataset.alm), local=sel.filter(x=>x.value==="local").map(x=>x.dataset.alm);
-    if(await safeWrite(()=>Store.set("config","inventario",{lineas,local}))) toast(`Bancos ${lineas.join(", ")||"ninguno"} · local ${local.join(", ")||"ninguno"}.`); };
+    const lineas=sel.filter(x=>x.value==="linea").map(x=>x.dataset.alm), local=sel.filter(x=>x.value==="local").map(x=>x.dataset.alm), externo=sel.filter(x=>x.value==="externo").map(x=>x.dataset.alm);
+    if(await safeWrite(()=>Store.set("config","inventario",{lineas,local,externo}))) toast(`Banco de línea ${lineas.join(", ")||"ninguno"} · banco almacén local ${local.join(", ")||"ninguno"} · externo ${externo.join(", ")||"ninguno"}.`); };
 }

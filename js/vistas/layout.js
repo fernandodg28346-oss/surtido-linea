@@ -28,7 +28,7 @@ async function cargarImagenMapa(m){
   LY.cargando.add(im.key);
   try{ const {data,error}=await Store.sb.from("sl_config").select("data").eq("id",im.key).maybeSingle();
     if(error) throw error; LY.imgs[im.key]={v:im.v,url:data?.data?.data||""}; }
-  catch(e){ toast("No se pudo cargar el plano ("+(e.message||e.code)+")."); }
+  catch(e){ toast("No se pudo cargar la imagen ("+(e.message||e.code)+")."); }
   finally{ LY.cargando.delete(im.key); if(S.view==="lineas"&&S.sel.vistaLineas==="layout") render(); }
 }
 // Estado de cada zona a partir del tablero de líneas (mismo cálculo que la pestaña Líneas).
@@ -62,18 +62,18 @@ function viewLayout(app){
   const selFlujo=finales.length||flujo?`<div class="fld"><label for="y-flujo">Mostrar flujo de</label><select id="y-flujo"><option value="">${flujo?"Todas las conexiones":"Sin flujo"}</option>${finales.map(f=>`<option ${f===fin?"selected":""}>${esc(f)}</option>`).join("")}</select></div>`:"";
   // En el modo Flujo de la edición, sin un ensamble elegido se ven todas las conexiones del mapa.
   const flechas=fl?fl.flechas:flujo&&m?finales.flatMap(f=>flechasDe(f,m.zonas||[]).flechas).filter((g,i,a)=>a.findIndex(x=>x.o.id===g.o.id&&x.d.id===g.d.id)===i):[];
-  const selector=L.mapas.length?`<div class="fld"><label for="y-mapa">Mapa</label><select id="y-mapa">${L.mapas.map(mp=>{ const n=editando?0:vencidas(mp);
+  const selector=L.mapas.length?`<div class="fld"><label for="y-mapa">Plano</label><select id="y-mapa">${L.mapas.map(mp=>{ const n=editando?0:vencidas(mp);
     return `<option value="${esc(mp.id)}" ${mp.id===m?.id?"selected":""}>${esc(mp.nombre)}${n?` · ${n} vencida${n>1?"s":""}`:""}</option>`; }).join("")}</select></div>`:"";
   app.innerHTML=`
-  <div class="view-head"><div><h2>Estado de líneas</h2><p>${rutasModo?"Toca un área para elegir el ensamble que corre ahí y configurar sus siguientes pasos (a qué áreas se mueve). Toca la etiqueta de una flecha para cambiar esa ruta.":flujo?"Toca la estación que <b>produce</b> el subensamble y luego la que lo <b>consume</b> para conectarlas. Toca la etiqueta de una flecha para cambiar o quitar la conexión.":editando?"Arrastra sobre el plano para marcar una estación. Toca una zona para cambiarla; arrástrala para moverla o usa la esquina para cambiar su tamaño.":"Cada estación se colorea con su estado de surtido. Toca una para ver qué NP surtir."}</p></div>
+  <div class="view-head"><div><h2>Estado de líneas</h2><p>${rutasModo?"Toca una línea o estación para elegir el ensamble que corre ahí y configurar sus siguientes pasos (a qué línea se mueve). Toca la etiqueta de una flecha para cambiar esa ruta.":flujo?"Toca la estación que <b>produce</b> el subensamble y luego la que lo <b>consume</b> para conectarlas. Toca la etiqueta de una flecha para cambiar o quitar la conexión.":editando?"Arrastra sobre el plano para marcar una estación. Toca una zona para cambiarla; arrástrala para moverla o usa la esquina para cambiar su tamaño.":"Cada estación se colorea con su estado de surtido. Toca una para ver qué NP surtir."}</p></div>
     <div class="row">${editando?"":vistaLineasSwitch()}${can.admin()?`${editando?`<button class="btn" id="ly-cancel">${LY.draft?"Cancelar":"Terminar"}</button><button class="btn pri" id="ly-save" ${LY.draft?"":"disabled"}>Guardar estaciones</button>`
       :`<button class="btn" id="ly-edit">Editar layout</button>`}`:""}</div></div>
   ${editando?`<div class="filters ly-mapas">${selector}
     <div class="fld"><label>Editar</label><div class="seg" role="group" aria-label="Qué editar">${[["estaciones","Estaciones"],["flujo","Flujo"],["rutas","Rutas"]].map(([k,l])=>`<button type="button" data-modo="${k}" aria-pressed="${LY.modo===k}">${l}</button>`).join("")}</div></div>
     ${flujo?selFlujo:""}
     <button class="btn" id="ly-cat">Líneas y estaciones</button>
-    <button class="btn" id="ly-new">Nuevo mapa</button>
-    ${m?`<button class="btn" id="ly-ren">Renombrar</button><label class="btn file-btn">${img?"Cambiar plano":"Subir plano"}<input type="file" id="ly-file" accept="image/*"></label><button class="btn danger" id="ly-delmap">Eliminar mapa</button>`:""}
+    <button class="btn" id="ly-new">Nuevo plano</button>
+    ${m?`<button class="btn" id="ly-ren">Renombrar</button><label class="btn file-btn">${img?"Cambiar imagen":"Subir imagen"}<input type="file" id="ly-file" accept="image/*"></label><button class="btn danger" id="ly-delmap">Eliminar plano</button>`:""}
     ${m?`<span class="muted small" style="margin-left:auto">${(m.zonas||[]).length} estaciones marcadas</span>`:""}</div>`
   :`<div class="filters">${selector}${selFlujo}${selRuta}
     <div class="fld"><label for="y-fecha">Fecha</label><input type="date" id="y-fecha" value="${S.sel.fecha}"></div>
@@ -81,11 +81,11 @@ function viewLayout(app){
     <span class="muted small" style="margin-left:auto">Actualizado ${fmtT(new Date())} · se refresca cada 30 s</span>
   </div>
   ${m?`<div class="ly-leyenda">${["due","soon","ok","stop","none"].map(k=>`<span class="ly-key ly-${k}"><i></i>${LY_ESTADO[k].l}${k==="none"?"":` <b class="num">${cuenta(k)}</b>`}</span>`).join("")}</div>`:""}`}
-  ${!m?`<div class="panel empty">${can.admin()?(editando?"Crea el primer mapa con <b>Nuevo mapa</b>; luego sube su plano y marca las estaciones.":"Aún no hay mapas. Presiona <b>Editar layout</b> para crear uno, subir su plano y marcar las estaciones."):"El administrador aún no ha configurado el layout de la planta."}</div>`
-  :!img?`<div class="panel empty">${editando?`Sube el plano de <b>${esc(m.nombre)}</b> (imagen JPG o PNG) para empezar a marcar las estaciones.`:`El mapa <b>${esc(m.nombre)}</b> aún no tiene plano.`}</div>`
+  ${!m?`<div class="panel empty">${can.admin()?(editando?"Crea el primer plano con <b>Nuevo plano</b>; luego sube su imagen y marca las estaciones.":"Aún no hay planos. Presiona <b>Editar layout</b> para crear uno, subir su imagen y marcar las estaciones."):"El administrador aún no ha configurado el layout de la planta."}</div>`
+  :!img?`<div class="panel empty">${editando?`Sube la imagen de <b>${esc(m.nombre)}</b> (JPG o PNG) para empezar a marcar las estaciones.`:`El plano <b>${esc(m.nombre)}</b> aún no tiene imagen.`}</div>`
   :`<div class="ly-tools row"><span class="muted small">Zoom</span>${[1,1.5,2,3].map(z=>`<button class="btn ${zoom===z?"pri":"ghost"}" data-zoom="${z}">${z*100}%</button>`).join("")}</div>
   <div class="ly-scroll panel"><div class="ly-plano ${editando&&!flujo&&!rutasModo?"editando":""} ${flujo||rutasModo?"conectando":""}" id="ly-plano" style="width:${zoom*100}%;aspect-ratio:${img.w}/${img.h}">
-    ${url?`<img src="${url}" alt="Plano: ${esc(m.nombre)}" draggable="false">`:`<div class="empty">${cache&&cache.v===img.v?"No se encontró la imagen del plano. Súbela de nuevo en Editar layout.":"Cargando plano…"}</div>`}
+    ${url?`<img src="${url}" alt="Plano: ${esc(m.nombre)}" draggable="false">`:`<div class="empty">${cache&&cache.v===img.v?"No se encontró la imagen. Súbela de nuevo en Editar layout.":"Cargando imagen…"}</div>`}
     ${svgFlechas(rutasModo?[]:flechas,img)}${svgFlechas(fRutas,img,"ruta")}
     ${zonas.map(z=>`<button class="ly-zona ly-${z.e.k} ${LY.sel===z.id||(flujo&&LY.origen===z.id)?"sel":""}" data-zona="${esc(z.id)}" style="left:${z.x*100}%;top:${z.y*100}%;width:${z.w*100}%;height:${z.h*100}%"
       title="${esc(zonaNombre(z))}: ${esc(LY_ESTADO[z.e.k]?.l||"")}${z.e.pend?.length?` (${z.e.pend.length} vencido${z.e.pend.length>1?"s":""})`:""}"><span>${z.etiqueta?`<b>${esc(z.etiqueta)}</b>`:z.estacion?`<b>${esc(z.estacion)}</b> <small>${esc(z.linea)}</small>`:`<b>${esc(z.linea)}</b>`}</span>${!editando&&z.e.pend?.length?`<em class="ly-n">${z.e.pend.length}</em>`:""}${editando&&!flujo&&!rutasModo?'<i class="ly-asa" data-asa="1"></i>':""}</button>`).join("")}
@@ -155,26 +155,26 @@ async function guardarLayout(terminar){
 function nombreMapa(m){
   const root=document.getElementById("modal-root");
   root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="nm-t">
-    <div class="ph"><h3 id="nm-t">${m?"Renombrar mapa":"Nuevo mapa"}</h3><button class="btn ghost" id="nm-x">Cancelar</button></div>
-    <form class="pb" id="f-nm"><div class="fld"><label for="nm-n">Nombre del mapa</label><input id="nm-n" required autocomplete="off" maxlength="60" value="${esc(m?.nombre||"")}" placeholder="Site o área, p. ej. GDL Norte · B2"></div>
-      <div class="row" style="justify-content:flex-end"><button class="btn pri">${m?"Guardar":"Crear mapa"}</button></div></form></div></div>`;
+    <div class="ph"><h3 id="nm-t">${m?"Renombrar plano":"Nuevo plano"}</h3><button class="btn ghost" id="nm-x">Cancelar</button></div>
+    <form class="pb" id="f-nm"><div class="fld"><label for="nm-n">Nombre del plano</label><input id="nm-n" required autocomplete="off" maxlength="60" value="${esc(m?.nombre||"")}" placeholder="Site o nave, p. ej. GDL Norte · B2"></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn pri">${m?"Guardar":"Crear plano"}</button></div></form></div></div>`;
   document.getElementById("nm-x").onclick=()=>root.innerHTML="";
   document.getElementById("nm-n").focus();
   document.getElementById("f-nm").onsubmit=async e=>{ e.preventDefault(); const nombre=ffv("nm-n"); if(!nombre) return;
     const d=borradorLayout();
-    if(d.mapas.some(x=>x.nombre.toLowerCase()===nombre.toLowerCase()&&x.id!==m?.id)) return toast("Ya hay un mapa con ese nombre.");
+    if(d.mapas.some(x=>x.nombre.toLowerCase()===nombre.toLowerCase()&&x.id!==m?.id)) return toast("Ya hay un plano con ese nombre.");
     if(m) d.mapas.find(x=>x.id===m.id).nombre=nombre;
     else{ const id=newId(); d.mapas.push({id,nombre,img:null,zonas:[]}); elegirMapa(id); }
-    root.innerHTML=""; if(await guardarLayout(false)) toast(m?"Mapa renombrado":"Mapa creado"); };
+    root.innerHTML=""; if(await guardarLayout(false)) toast(m?"Plano renombrado":"Plano creado"); };
 }
 function eliminarMapa(m){
   if(!m) return;
-  confirmBox(`¿Eliminar el mapa «${m.nombre}» con su plano y sus ${(m.zonas||[]).length} estaciones marcadas? No se puede deshacer.`,"Eliminar mapa",async()=>{
+  confirmBox(`¿Eliminar el plano «${m.nombre}» con su imagen y sus ${(m.zonas||[]).length} estaciones marcadas? No se puede deshacer.`,"Eliminar plano",async()=>{
     const d=borradorLayout(); d.mapas=d.mapas.filter(x=>x.id!==m.id);
     if(!await guardarLayout(false)) return;
     // La imagen solo se borra si ningún otro mapa la usa.
     if(m.img&&!d.mapas.some(x=>x.img?.key===m.img.key)) await safeWrite(()=>Store.del("config",m.img.key));
-    elegirMapa(d.mapas[0]?.id||""); toast("Mapa eliminado"); render();
+    elegirMapa(d.mapas[0]?.id||""); toast("Plano eliminado"); render();
   });
 }
 // Reduce el plano a 2400 px por lado como máximo para que quepa en la base (WebP, o JPEG si el navegador no lo genera).
@@ -187,12 +187,12 @@ function subirPlano(m,file){
       const cv=document.createElement("canvas"); cv.width=w; cv.height=h; const cx=cv.getContext("2d");
       cx.fillStyle="#fff"; cx.fillRect(0,0,w,h); cx.drawImage(im,0,0,w,h);
       let url=cv.toDataURL("image/webp",0.85); if(!url.startsWith("data:image/webp")) url=cv.toDataURL("image/jpeg",0.85);
-      if(url.length>3e6) return toast("El plano es demasiado pesado aun reducido. Usa una imagen más simple o de menor resolución.");
+      if(url.length>3e6) return toast("La imagen es demasiado pesada aun reducida. Usa una imagen más simple o de menor resolución.");
       const v=Date.now(), key=m.img?.key||"layout_img_"+m.id;
       if(!await safeWrite(()=>Store.set("config",key,{data:url}))) return;
       // Las zonas se guardan en fracciones del plano, así que se conservan al cambiar la imagen.
       const mb=borradorLayout().mapas.find(x=>x.id===m.id); mb.img={w,h,v,key}; LY.imgs[key]={v,url};
-      if(await guardarLayout(false)) toast("Plano guardado");
+      if(await guardarLayout(false)) toast("Imagen guardada");
     };
     im.onerror=()=>toast("No se pudo leer la imagen."); im.src=fr.result; };
   fr.readAsDataURL(file);
@@ -277,7 +277,7 @@ function editarZona(z,rect){
     if(selE.value===NUEVA&&!estacion) return err.textContent="Escribe el nombre de la estación nueva.";
     const mb=mapaBorrador();
     const otra=mb.zonas.find(x=>x.id!==z?.id&&normEst(x.linea)===normEst(linea)&&normEst(x.estacion)===normEst(estacion));
-    if(otra) return err.textContent=`${estacion?"La estación "+estacion+" de "+linea:"La línea "+linea} ya está marcada en este mapa.`;
+    if(otra) return err.textContent=`${estacion?"La estación "+estacion+" de "+linea:"La línea "+linea} ya está marcada en este plano.`;
     const btn=e.submitter||e.target.querySelector(".btn.pri"); btn.disabled=true;
     if(!await agregarCatalogo(linea,estacion,"",selL.value===NUEVA?ops:null)){ btn.disabled=false; return; }
     // Usa el nombre tal como quedó en el catálogo (p. ej. «Robot 4» aunque se escriba «robot 4»).
@@ -401,7 +401,7 @@ function pasosFlujo(fin,fl){
     if(f) f.items.push(c.item); else filas.push({hijo:c.hijo,padre:c.padre,items:[c.item],sinMapa:false}); });
   filas.forEach(f=>f.sinMapa=fl.sinMapa.some(c=>c.hijo===f.hijo&&c.padre===f.padre));
   const con=filas, pr=e=>{ const p=produceDe(e); return p?esc(p.linea)+(p.estacion&&normEst(p.estacion)!==normEst(p.linea)?" · "+esc(p.estacion):""):'<span class="muted">sin línea</span>'; };
-  return `<div class="panel" style="margin-top:12px"><div class="ph"><h3>Flujo de <span class="mono">${esc(fin)}</span></h3><span class="muted small">${con.length} subensamble${con.length===1?"":"s"}${fl.sinMapa.length?` · ${fl.sinMapa.length} paso${fl.sinMapa.length>1?"s":""} sin zona en este mapa (en gris)`:""}</span></div>
+  return `<div class="panel" style="margin-top:12px"><div class="ph"><h3>Flujo de <span class="mono">${esc(fin)}</span></h3><span class="muted small">${con.length} subensamble${con.length===1?"":"s"}${fl.sinMapa.length?` · ${fl.sinMapa.length} paso${fl.sinMapa.length>1?"s":""} sin zona en este plano (en gris)`:""}</span></div>
     <div class="tbl-wrap"><table><thead><tr><th>Subensamble</th><th>Se produce en</th><th>Se consume en</th><th class="num">Pza/u</th><th class="num">Empaque</th></tr></thead><tbody>
     ${con.map(c=>`<tr${c.sinMapa?' class="muted"':""}><td class="mono">${esc(c.hijo)}</td><td>${pr(c.hijo)}</td><td><span class="mono">${esc(c.padre)}</span> · est. ${c.items.map(it=>esc(it.estacion)).join(", ")}</td><td class="num">${[...new Set(c.items.map(it=>fmtN(Number(it.qtyPer)||1,4)))].join(" / ")}</td><td class="num">${[...new Set(c.items.map(it=>it.empaque?fmtN(it.empaque):"—"))].join(" / ")}</td></tr>`).join("")}
     </tbody></table></div></div>`;
@@ -506,15 +506,15 @@ function editarRuta(ens,linea,zonaOrigen,m){
       <div class="ph"><div><h3 id="ru-t">Ruta de <span class="mono">${esc(ens)}</span></h3><span class="muted small">Se produce en ${esc(linea)} · los movimientos salen con el UPH del plan</span></div><button class="btn ghost" id="ru-x">Cancelar</button></div>
       <div class="pb"><div class="ru-pasos">${pasos.map((x,i)=>{ const ult=i===pasos.length-1;
         return `<div class="ru-paso"><span class="ru-n">${i+1}</span>
-          <div class="fld" style="flex:2;min-width:180px"><label>Área</label>${i===0?`<b>${esc(nombrePaso(x))}</b>`:`<select data-ru-zona="${i}">${zonas.map(z=>`<option value="${esc(z.id)}" ${z.id===x.zona?"selected":""}>${esc(zonaNombre(z))}</option>`).join("")}${x.zona&&!zonas.some(z=>z.id===x.zona)?`<option value="${esc(x.zona)}" selected>${esc(nombrePaso(x))}</option>`:""}</select>`}</div>
+          <div class="fld" style="flex:2;min-width:180px"><label>Línea o estación</label>${i===0?`<b>${esc(nombrePaso(x))}</b>`:`<select data-ru-zona="${i}">${zonas.map(z=>`<option value="${esc(z.id)}" ${z.id===x.zona?"selected":""}>${esc(zonaNombre(z))}</option>`).join("")}${x.zona&&!zonas.some(z=>z.id===x.zona)?`<option value="${esc(x.zona)}" selected>${esc(nombrePaso(x))}</option>`:""}</select>`}</div>
           ${i===0?'<div class="fld"><label>Tipo</label><span class="muted small">Donde se produce</span></div>':`<div class="fld"><label>Tipo</label><select data-ru-tipo="${i}">${Object.entries(TIPO_PASO).map(([k,l])=>`<option value="${k}" ${x.tipo===k?"selected":""}>${l}</option>`).join("")}</select></div>`}
           ${i>0&&x.tipo==="consumo"?`<div class="fld"><label>Ensamble que lo consume</label><input data-ru-dest="${i}" list="dl-ru" value="${esc(x.destino||"")}" class="w-m"></div>`:""}
-          ${i>0&&!ult&&x.tipo==="proceso"?`<div class="fld"><label title="Minutos que pasa en esta área antes de moverse">Tiempo (min)</label><input type="number" min="0" data-ru-t="${i}" value="${esc(x.tiempo||"")}" class="w-xs"></div>`:""}
+          ${i>0&&!ult&&x.tipo==="proceso"?`<div class="fld"><label title="Minutos que pasa en esta línea antes de moverse">Tiempo (min)</label><input type="number" min="0" data-ru-t="${i}" value="${esc(x.tiempo||"")}" class="w-xs"></div>`:""}
           ${!ult?`<div class="fld"><label title="Piezas que se mueven juntas al siguiente paso">Pzs por movimiento</label><input type="number" min="1" data-ru-c="${i}" value="${esc(x.contenedor||"")}" class="w-xs" placeholder="1 h"></div>`:""}
           ${i>0?`<div class="ru-acc"><button type="button" class="btn ghost" data-ru-up="${i}" ${i<2?"disabled":""} aria-label="Subir">↑</button><button type="button" class="btn ghost" data-ru-down="${i}" ${ult?"disabled":""} aria-label="Bajar">↓</button><button type="button" class="btn ghost" data-ru-del="${i}" aria-label="Quitar paso">✕</button></div>`:""}
         </div>`; }).join("")}</div>
         <datalist id="dl-ru">${ensambles.map(e=>`<option value="${esc(e)}">`).join("")}</datalist>
-        ${zonas.length?`<button type="button" class="btn" id="ru-add">+ Agregar paso</button>`:'<p class="muted">Marca las áreas en el plano (modo Estaciones) para agregar pasos.</p>'}
+        ${zonas.length?`<button type="button" class="btn" id="ru-add">+ Agregar paso</button>`:'<p class="muted">Marca las líneas y estaciones en el plano (modo Estaciones) para agregar pasos.</p>'}
         <p class="small muted">Sin «Pzs por movimiento» se mueve lo de 1 hora de producción. Un paso «Se consume en otro ensamble» o «Almacén / embarque» termina la ruta.</p>
         <div class="err" id="ru-err">${esc(msg)}</div>
         <div class="row" style="justify-content:space-between">${previa?'<button type="button" class="btn danger" id="ru-borrar">Quitar ruta</button>':"<span></span>"}<button class="btn pri" id="ru-ok">Guardar ruta</button></div>
@@ -537,11 +537,11 @@ function editarRuta(ens,linea,zonaOrigen,m){
     const borrar=document.getElementById("ru-borrar");
     if(borrar) borrar.onclick=()=>confirmBox(`¿Quitar la ruta de ${ens} en ${linea}?`,"Quitar",async()=>{ const items=Object.assign({},rutasCfg()); delete items[clave]; if(await guardarRutas(items)){ toast("Ruta quitada."); render(); } },()=>pintar());
     document.getElementById("ru-ok").onclick=async()=>{ leer();
-      if(pasos.length<2) return pintar("Agrega al menos un paso después del área donde se produce.");
+      if(pasos.length<2) return pintar("Agrega al menos un paso después de la línea donde se produce.");
       const fin=pasos.findIndex((x,i)=>i>0&&(x.tipo==="consumo"||x.tipo==="almacen"));
       if(fin>0&&fin<pasos.length-1) return pintar(`El paso ${fin+1} termina la ruta (${TIPO_PASO[pasos[fin].tipo]}): debe ser el último.`);
       const sinDest=pasos.findIndex(x=>x.tipo==="consumo"&&!x.destino); if(sinDest>0) return pintar(`Indica en el paso ${sinDest+1} qué ensamble lo consume.`);
-      for(let i=1;i<pasos.length;i++) if(pasos[i].zona===pasos[i-1].zona) return pintar(`Los pasos ${i} y ${i+1} están en la misma área.`);
+      for(let i=1;i<pasos.length;i++) if(pasos[i].zona===pasos[i-1].zona) return pintar(`Los pasos ${i} y ${i+1} están en la misma línea o estación.`);
       const items=Object.assign({},rutasCfg(),{[clave]:{ensamble:ens,linea,pasos,actualizado:Date.now(),por:S.me?.nombre||""}});
       if(await guardarRutas(items)){ root.innerHTML=""; S.sel.rutaLy=clave; try{ localStorage.setItem("sl_ruta",clave); }catch(e){} toast(`Ruta de ${ens} guardada: ${pasos.length} pasos.`); render(); } };
   };

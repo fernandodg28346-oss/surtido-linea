@@ -42,12 +42,13 @@ const PRIVS=[
   {k:"ops",g:"Acciones",l:"Paros, reconteos e inicio de ensamble",tab:"surtido"},
   {k:"fijos",g:"Acciones",l:"Agregar y cambiar ensambles fijos",tab:"plan"},
   {k:"baan",g:"Acciones",l:"Consultar BAAN (Actualizar de BAAN, Cargar WO, Traer BOM)"},
-  {k:"validar",g:"Acciones",l:"Validar estaciones (modelo de cobertura por validación)"},
+  {k:"validar",g:"Acciones",l:"Validar o contar estaciones (modelos de validación y de conteo)"},
+  {k:"wip",g:"Acciones",l:"Mover producto terminado (WIP)"},
   {k:"mover",g:"Acciones",l:"Confirmar movimientos de material (rutas)",tab:"surtido"}
 ];
 const ROLES_CONFIG=["planeador","gerente","materialista","lider","supervisor"];
 const PERM_DEFAULT={editPlan:["planeador","gerente"],approve:["gerente"],editBom:["planeador"],confirm:["materialista","lider"],ops:["planeador","materialista","lider"],
-  fijos:["planeador","gerente"],baan:["planeador","gerente"],validar:["materialista","lider"],mover:["materialista","lider"]};
+  fijos:["planeador","gerente"],baan:["planeador","gerente"],validar:["materialista","lider"],mover:["materialista","lider"],wip:["materialista","lider"]};
 const TAB_ORDER=["surtir","lineas","surtido","plan","cortos","upl","bom","metricas"];
 function defaultPerms(rol){
   const o={}; PRIVS.forEach(p=>{ o[p.k]=p.k.startsWith("tab:")?ROLES[rol].tabs.includes(p.k.slice(4)):PERM_DEFAULT[p.k].includes(rol); }); return o;
@@ -74,6 +75,7 @@ const can={
   baan:()=>perm(S.me?.rol,"baan")&&!!window.slEscritorio?.sql,
   validar:()=>perm(S.me?.rol,"validar"),
   mover:()=>perm(S.me?.rol,"mover"),
+  wip:()=>perm(S.me?.rol,"wip")&&wipActivo(),
   admin:()=>S.me?.rol==="admin"
 };
 

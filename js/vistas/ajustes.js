@@ -34,13 +34,15 @@ function viewAjustes(app){
   ${medicionPanel()}
   ${permisosPanel()}
   ${inventarioPanel()}
-  ${sqlPanel()}`;
+  ${sqlPanel()}
+  ${datosPanel()}`;
   document.getElementById("f-cfg").onsubmit=async e=>{e.preventDefault();
     const turnos={}; Object.keys(c.turnos).forEach(t=>turnos[t]={inicio:ffv(`c-${t}-i`),fin:ffv(`c-${t}-f`)});
     const pct=Math.max(20,Number(ffv("c-pct"))||20);
     if(await safeWrite(()=>Store.set("config","general",{pct,tolerancia:Number(ffv("c-tol"))||0,anticipacionHoras:Math.max(0,Number(ffv("c-ant"))||0),turnos}))) toast("Parámetros guardados");};
   bindPlegables(app);
   bindMedicion(app);
+  bindDatos(app);
   bindPermisos(app);
   bindSql(app);
   bindInventario(app);
@@ -109,18 +111,51 @@ function bindPermisos(app){
 function medicionPanel(){
   const m=medicion();
   const op=(v,t,d)=>`<label class="fm-np"><input type="radio" name="md-toque" value="${v}" ${m.toque===v?"checked":""}> <span><b>${t}</b><br><span class="muted small">${d}</span></span></label>`;
-  return plegable("aj-medicion","","<h3>Modelos de medición</h3>",`<span class="pill p-acc">${m.toque==="validacion"?"Cobertura por validación":"Surtido por gafete"}</span>${m.baan?'<span class="pill p-ok">BAAN</span>':""}`,
+  return plegable("aj-medicion","","<h3>Modelos de medición</h3>",`<span class="pill p-acc">${{validacion:"Cobertura por validación",conteo:"Cobertura por conteo"}[m.toque]||"Surtido por gafete"}</span>${m.baan?'<span class="pill p-ok">BAAN</span>':""}${m.wip!==false?'<span class="pill p-idle">WIP</span>':""}`,
   `<div class="pb"><form id="f-med" class="stack">
     <label class="fm-np"><input type="checkbox" id="md-baan" ${m.baan?"checked":""}> <span><b>Modelo de cobertura por BAAN</b><br><span class="muted small">Compara el inventario de BAAN contra el plan: «Material para el plan», avisos en Surtido y Cortos.</span></span></label>
     <div class="muted small" style="margin-top:6px">Toque del materialista (elige uno):</div>
     ${op("gafete","Modelo de surtido por gafete","Cada surtido se confirma con el gafete de quien recibe («Entregado»).")}
-    ${op("validacion","Modelo de cobertura por validación","El materialista revisa la estación completa y toca «Todo bien» o «Falta material». No se confirma pieza por pieza.")}
-    <div class="row"><div class="fld"><label for="md-cada">Validar cada (minutos)</label><input id="md-cada" type="number" min="5" step="5" value="${m.cadaMin}" class="w-xs"></div></div>
+    ${op("validacion","Modelo de cobertura por validación","El materialista revisa la estación completa y toca «Todo bien» o «Falta material». Si hay de más, cuenta la estación. No se confirma pieza por pieza.")}
+    ${op("conteo","Modelo de cobertura por conteo","En cada visita el materialista cuenta las piezas de cada material de la estación y los siguientes surtidos se recalculan con lo contado.")}
+    <label class="fm-np"><input type="checkbox" id="md-wip" ${m.wip!==false?"checked":""}> <span><b>Proceso de mover WIP (producto terminado)</b><br><span class="muted small">Botón «Mover producto terminado» en Surtir y Surtido: cuántas piezas salen de la línea y a dónde van.</span></span></label>
+    <div class="row"><div class="fld"><label for="md-cada">Validar o contar cada (minutos)</label><input id="md-cada" type="number" min="5" step="5" value="${m.cadaMin}" class="w-xs"></div></div>
     <button class="btn pri">Guardar modelos</button></form></div>`,'style="margin-top:16px"');
 }
 function bindMedicion(app){
   const f=document.getElementById("f-med"); if(!f) return;
   f.onsubmit=async e=>{ e.preventDefault();
     const toque=f.querySelector('[name="md-toque"]:checked')?.value||"gafete", cadaMin=Math.max(5,Math.round(Number(ffv("md-cada"))||60));
-    if(await safeWrite(()=>Store.set("config","medicion",{baan:document.getElementById("md-baan").checked,toque,cadaMin}))) toast("Modelos de medición guardados."); };
+    if(await safeWrite(()=>Store.set("config","medicion",{baan:document.getElementById("md-baan").checked,toque,cadaMin,wip:document.getElementById("md-wip").checked}))) toast("Modelos de medición guardados."); };
+}
+
+// Datos guardados: dónde vive cada cosa (tablas sl_* de la base de Supabase) y cuántos registros hay cargados en este
+// equipo. Surtidos y eventos son los de la fecha elegida. «Descargar respaldo» baja todo en un Excel, una hoja por tabla.
+function datosTablas(){
+  const ev=Object.values(S.eventos), n=t=>ev.filter(e=>e.tipo===t).length;
+  return [
+    {t:"sl_plan",l:"Plan de producción",d:S.plan},
+    {t:"sl_fijos",l:"Ensambles fijos",d:S.fijos||{}},
+    {t:"sl_bom",l:"BOM (materiales por ensamble)",d:S.bom},
+    {t:"sl_gafetes",l:"Usuarios y gafetes",d:S.gafetes},
+    {t:"sl_surtidos",l:`Surtidos confirmados (${S.sel.fecha})`,d:S.surtidos},
+    {t:"sl_eventos",l:`Eventos (${S.sel.fecha}): ${n("paro")} paros, ${n("reconteo")} reconteos, ${n("validacion")} validaciones, ${n("wip")} producto terminado, ${n("movimiento")} movimientos`,d:S.eventos},
+    {t:"sl_baan",l:`Datos de BAAN${S.baan?.inventario?` (inventario al ${fmtCuando(S.baan.inventario.actualizado)})`:""}`,d:S.baan||{}},
+    {t:"sl_config",l:"Ajustes (líneas, layout, rutas, permisos, almacenes, modelos)",d:S.config},
+  ];
+}
+function datosPanel(){
+  const ts=datosTablas();
+  return plegable("aj-datos","","<h3>Datos guardados</h3>",`<span class="muted small">Base de datos en la nube (Supabase)</span>`,`<div class="pb" style="padding-bottom:0"><p class="small muted" style="margin:0">Todo se guarda en la base de datos de Supabase del proyecto, en tablas que empiezan con <span class="mono">sl_</span> (la app Control de Personal usa otras tablas del mismo proyecto). Cada equipo lee de ahí: lo que ves aquí es lo cargado en este equipo. Lo que se trae de BAAN se guarda en <span class="mono">sl_baan</span>; el servidor de la empresa solo se consulta, nunca se modifica.</p></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Qué</th><th>Tabla</th><th class="num">Registros</th></tr></thead>
+    <tbody>${ts.map(x=>`<tr><td>${esc(x.l)}</td><td class="mono">${x.t}</td><td class="num">${fmtN(Object.keys(x.d).length)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="pb"><button class="btn" id="dt-xl">Descargar respaldo (Excel)</button></div>`,'style="margin-top:16px"');
+}
+function bindDatos(app){
+  const b=document.getElementById("dt-xl"); if(!b) return;
+  b.onclick=()=>{ const hojas={};
+    datosTablas().forEach(x=>{ const filas=Object.entries(x.d).map(([id,v])=>Object.assign({id},v&&typeof v==="object"?v:{valor:v}));
+      const cols=[...new Set(filas.flatMap(f=>Object.keys(f)))].filter(k=>k!=="_id");
+      hojas[x.t]=[cols,...filas.map(f=>cols.map(k=>{ const v=f[k]; return v==null?"":typeof v==="object"?JSON.stringify(v).slice(0,32000):v; }))]; });
+    downloadXlsxHojas(`respaldo_surtido_${today()}.xlsx`,hojas); };
 }
