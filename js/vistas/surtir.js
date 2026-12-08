@@ -65,12 +65,14 @@ function viewValidar(app,now,lineasTurno,linea){
       <div class="sr-medio">de la línea <b>${esc(sig.linea)}</b></div>
       ${sig.e.k==="falta"?`<div class="sr-aviso">Faltaba: ${sig.e.faltan.map(n=>`<span class="mono">${esc(n)}</span>`).join(", ")}</div>`:""}
       <div class="sr-nps">${sig.nps.map(n=>`<span class="mono">${esc(n.np)}</span>`).join("")}</div>
-      ${puede?`<div class="sr-botones"><button class="sr-boton" id="vl-ok">TODO BIEN</button><button class="sr-boton sr-boton-rojo" id="vl-falta">FALTA MATERIAL</button></div>`
+      ${sig.sig?`<div class="sr-medio">Siguiente surtido: <b>${fmtT(sig.sig.at)}</b> · ${fmtN(sig.sig.qty)} pzs de <span class="mono">${esc(sig.sig.np)}</span></div>`:""}
+      ${puede?`<div class="sr-botones"><button class="sr-boton" id="vl-ok">TODO BIEN</button><button class="sr-boton sr-boton-rojo" id="vl-falta">FALTA MATERIAL</button><button class="sr-boton sr-boton-sec" id="vl-mas">HAY DE MÁS · CONTAR</button></div>`
         :`<div class="sr-aviso">Pide a quien valida estaciones que lo registre.</div>`}
     </div>`}
-  ${xs.length?`<div class="sr-sigue"><div class="muted">Estaciones del turno:</div>${xs.filter(x=>x!==sig).slice(0,8).map(x=>`<div class="sr-fila"><span class="sem sem-${color(x.e.k)}"></span><b>${esc(x.linea)} · ${esc(x.estacion)}</b>${pillVal(x.e)}<span class="muted">${x.e.k==="ok"?"siguiente "+fmtT(x.e.toca):x.e.k==="falta"?"falta "+x.e.faltan.length+" NP":""}</span></div>`).join("")}</div>`:""}`;
+  ${xs.length?`<div class="sr-sigue"><div class="muted">Estaciones del turno:</div>${xs.filter(x=>x!==sig).slice(0,8).map(x=>`<div class="sr-fila"><span class="sem sem-${color(x.e.k)}"></span><b>${esc(x.linea)} · ${esc(x.estacion)}</b>${pillVal(x.e)}<span class="muted">${x.e.k==="ok"?"validar "+fmtT(x.e.toca):x.e.k==="falta"?"falta "+x.e.faltan.length+" NP":""}${x.sig?` · surtir ${fmtT(x.sig.at)}`:""}</span></div>`).join("")}</div>`:""}`;
   app.querySelectorAll("[data-sr-linea]").forEach(b=>b.onclick=()=>{ guardarLocal("sl_surtir_linea",b.dataset.srLinea); render(); });
   const ok=document.getElementById("vl-ok"), falta=document.getElementById("vl-falta");
   if(ok) ok.onclick=()=>registrarValidacion(sig,true);
   if(falta) falta.onclick=()=>openFaltaMaterial(sig);
+  const mas=document.getElementById("vl-mas"); if(mas) mas.onclick=()=>openContarEstacion(sig);
 }

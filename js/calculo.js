@@ -72,7 +72,9 @@ function computeItems(p){
 // Piezas que deberían estar en la estación ahora: último reconteo (o cero) + surtidos confirmados después − consumo.
 function estimateOnHand(it,now){
   const r=it.recs[it.recs.length-1], fromK=r?r.kDesde:0;
-  const delivered=it.trips.filter(t=>t.k>=fromK&&S.surtidos[t.id]).reduce((n,t)=>n+(Number(S.surtidos[t.id].cantidad)||0),0);
+  // En el modelo de cobertura por validación no se confirma cada surtido: los que ya tocaban se cuentan como entregados.
+  const val=typeof modoValidacion==="function"&&modoValidacion();
+  const delivered=it.trips.filter(t=>t.k>=fromK&&(S.surtidos[t.id]||val&&t.at&&t.at.getTime()<=now)).reduce((n,t)=>n+(Number(S.surtidos[t.id]?.cantidad??t.qty)||0),0);
   const used=it.rate*(it.tl.eff(now)-(r?it.tl.eff(r.ts):0))/60;
   return Math.max(0,Math.round((r?Number(r.cantidad):0)+delivered-used));
 }

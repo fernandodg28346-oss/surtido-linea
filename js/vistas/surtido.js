@@ -95,8 +95,8 @@ function viewSurtido(app){
     const v=movimientosDelDia(S.sel.fecha,"","",Date.now()).find(x=>x.p._id===pid), seg=v?.segs[i], m=seg?.movs.find(x=>x.k===k); if(!m||m.hecho) return;
     confirmBox(`¿Confirmar que se movieron ${fmtN(m.qty)} pzs de ${v.p.ensamble} de ${nombrePaso(seg.a)} a ${nombrePaso(seg.b)}?`,"Confirmar",()=>confirmarMovimiento(v,seg,m)); });
   bindPlegables(app);
-  app.querySelectorAll("[data-val-ok],[data-val-falta]").forEach(b=>b.onclick=()=>{ const k=b.dataset.valOk||b.dataset.valFalta, x=val?.[k]; if(!x) return;
-    if(b.dataset.valOk) registrarValidacion(x,true); else openFaltaMaterial(x); });
+  app.querySelectorAll("[data-val-ok],[data-val-falta],[data-val-mas]").forEach(b=>b.onclick=()=>{ const k=b.dataset.valOk||b.dataset.valFalta||b.dataset.valMas, x=val?.[k]; if(!x) return;
+    if(b.dataset.valOk) registrarValidacion(x,true); else if(b.dataset.valMas) openContarEstacion(x); else openFaltaMaterial(x); });
   // Desde el layout: lleva a la estación tocada en el plano (y la abre).
   if(S.sel.focoSt){ const el=document.getElementById("st-"+safeId(S.sel.focoSt)); S.sel.focoSt=""; if(el){ el.open=true; marcarSec(el.dataset.sec,true); el.scrollIntoView({block:"start"}); el.classList.add("foco"); } }
 }
@@ -307,5 +307,5 @@ function panelMovimientos(mvs){
 function barraValidacion(x){
   const e=x.e, k=x.linea+"|"+x.estacion;
   return `<div class="val-bar">${pillVal(e)}<span class="small muted">${e.ult?`Última: ${fmtT(new Date(e.ult.ts))} · ${esc(e.ult.porNombre||"")}`:"Sin validar en este turno"}${e.k==="falta"?` · falta ${e.faltan.map(esc).join(", ")}`:e.toca?` · siguiente ${fmtT(e.toca)}`:""}</span>
-    ${can.validar()?`<span class="row" style="margin-left:auto;gap:6px"><button class="btn ok" data-val-ok="${esc(k)}">Todo bien</button><button class="btn danger" data-val-falta="${esc(k)}">Falta material</button></span>`:""}</div>`;
+    ${can.validar()?`<span class="row" style="margin-left:auto;gap:6px"><button class="btn ok" data-val-ok="${esc(k)}">Todo bien</button><button class="btn danger" data-val-falta="${esc(k)}">Falta material</button><button class="btn" data-val-mas="${esc(k)}">Hay de más · contar</button></span>`:""}</div>`;
 }

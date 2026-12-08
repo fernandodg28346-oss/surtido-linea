@@ -210,6 +210,7 @@ En **Ajustes → Modelos de medición** el administrador elige cómo se mide la 
 - Toque del materialista, uno de dos:
   - **Modelo de surtido por gafete** (como siempre): cada surtido se confirma con «Entregado» y el gafete de quien recibe.
   - **Modelo de cobertura por validación**: el materialista revisa la **estación completa** y toca **Todo bien** o **Falta material** (marca qué NP falta), cada *N* minutos (*Validar cada*). No se confirma NP por NP. Surtir muestra la estación que toca validar; Surtido, Líneas y Layout muestran el estado de cada estación (validada, toca validar, validación vencida, falta material) y Métricas, el resumen de validaciones y los faltantes. Se guarda en `sl_eventos` (tipo `validacion`).
+- **Hay de más · contar** (modelo de validación): si el materialista encuentra más material del esperado, cuenta **toda la estación** (piezas de cada NP). Cada NP con más piezas de las esperadas guarda un reconteo y su siguiente surtido se recalcula con su factor de uso (UPH × cantidad por pieza): se surte cuando lo contado baje al punto de reorden. Los NP sin piezas de más siguen igual. El conteo cuenta como «Todo bien». En este modelo, lo esperado en estación supone entregados los surtidos que ya tocaban.
 
 ## Secciones plegables
 
