@@ -1,5 +1,5 @@
 // Versión de escritorio de Surtido de Línea: abre los mismos archivos de la app web dentro de una ventana propia.
-// Los datos siguen en Supabase, así que el equipo necesita salida a internet hacia Supabase.
+// Los datos están en Supabase (necesita internet) o, en modo local, en archivos del equipo y de SharePoint (local.js).
 const { app, BrowserWindow, shell, Menu, net, session, dialog, clipboard, ipcMain } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -52,7 +52,7 @@ function crearVentana() {
     title: `Surtido de Línea ${app.getVersion()}`, backgroundColor: "#eef1f4",
     icon: path.join(RAIZ, "img", "icono-256.png"),
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, "preload.js") },
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false, preload: path.join(__dirname, "preload.js") },
   });
   // Ligas externas (correo, documentación) en el navegador del equipo, no dentro de la app.
   // La barra de título conserva el nombre con la versión (la página no la cambia).
@@ -90,6 +90,8 @@ app.whenReady().then(() => {
   ipcMain.handle("app:version", () => app.getVersion());
   // Consultas de solo lectura al SQL Server de la empresa.
   require("./sql").registrar(log);
+  // Modo local (sin servidor): datos en archivos del equipo y en una carpeta de SharePoint sincronizada.
+  require("./local").registrar(log);
   session.defaultSession.webRequest.onErrorOccurred((d) => evento("ERROR DE RED", d.url.replace(/^file:.*?app\.asar/, "…").slice(0, 120), d.error));
   session.defaultSession.webRequest.onCompleted((d) => { if (d.statusCode >= 400) evento("HTTP", d.statusCode, d.url.replace(/^file:.*?app\.asar/, "…").slice(0, 120)); });
   crearVentana();

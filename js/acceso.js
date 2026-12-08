@@ -44,7 +44,8 @@ function renderAuth(app,modo,aviso){
         <div class="fld"><label for="a-email">Correo</label><input id="a-email" type="email" autocomplete="username" required></div>
         <button class="btn pri">Enviar enlace</button></form>`
   };
-  app.innerHTML=authCard(`${forms[modo]}${aviso?`<p class="note" style="margin-top:14px">${aviso}</p>`:""}<div class="err" id="a-err"></div><p class="hint">${links}</p>`);
+  app.innerHTML=authCard(`${forms[modo]}${aviso?`<p class="note" style="margin-top:14px">${aviso}</p>`:""}<div class="err" id="a-err"></div><p class="hint">${links}</p>${LOCAL?'<p class="hint"><button type="button" class="btn ghost" id="lc-activar0" style="padding:2px 8px">Trabajar sin servidor (modo local)</button></p>':""}`);
+  const lc0=document.getElementById("lc-activar0"); if(lc0) lc0.onclick=async()=>{ await LOCAL.guardarConfig({modo:"local"}); location.reload(); };
   app.querySelectorAll("[data-auth]").forEach(b=>b.onclick=()=>renderAuth(app,b.dataset.auth));
   const f=document.getElementById("f-auth"), err=document.getElementById("a-err"), btn=f.querySelector("button.pri");
   f.querySelector("input").focus();
@@ -112,6 +113,7 @@ function renderNewPassword(app,primera){
 }
 // Cambiar la contraseña desde el menú, con la sesión abierta.
 function openChangePassword(){
+  if(Store.local) return openCambiarPin();
   const root=document.getElementById("modal-root");
   root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="cp-t">
     <div class="ph"><h3 id="cp-t">Cambiar contraseña</h3><button class="btn ghost" id="cp-x">Cancelar</button></div>

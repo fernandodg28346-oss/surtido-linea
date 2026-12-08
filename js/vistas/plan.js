@@ -373,7 +373,8 @@ async function bajaFijo(f){
   root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true"><div class="pb muted">Revisando surtidos del ensamble fijo…</div></div></div>`;
   // ¿Tiene surtidos registrados en alguno de sus turnos? (ids "fijo__<id>__…")
   let conSurtidos=null;
-  try{ const {data,error}=await Store.sb.from("sl_surtidos").select("id").gte("data->>planId","fijo__"+f._id+"__").lte("data->>planId","fijo__"+f._id+"__~").limit(1);
+  if(Store.local){ try{ conSurtidos=Object.keys(await Store.fetchRange("surtidos","planId","fijo__"+f._id+"__","fijo__"+f._id+"__~")).length>0; }catch(e){ conSurtidos=null; } }
+  else try{ const {data,error}=await Store.sb.from("sl_surtidos").select("id").gte("data->>planId","fijo__"+f._id+"__").lte("data->>planId","fijo__"+f._id+"__~").limit(1);
     if(error) throw error; conSurtidos=data.length>0; }catch(e){ conSurtidos=null; }
   const puedeEliminar=conSurtidos===false, def=puedeEliminar?"eliminar":"ahora";
   root.innerHTML=`<div class="scrim"><div class="panel modal" role="dialog" aria-modal="true" aria-labelledby="fb-t">

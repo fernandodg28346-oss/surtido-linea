@@ -14,6 +14,7 @@ function watchSolicitudes(){
   setInterval(()=>{ if(S.view==="gafetes") loadSolicitudes(); },20000);
 }
 function viewGafetes(app){
+  if(Store.local) return viewUsuariosLocal(app); // modo local: UserMaster de este equipo
   watchSolicitudes();
   const q=(S.sel.qGaf||"").toLowerCase(), sols=S.solicitudes||[];
   const all=Object.values(S.gafetes).sort((a,b)=>a.nombre.localeCompare(b.nombre));

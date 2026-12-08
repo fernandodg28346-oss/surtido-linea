@@ -17,6 +17,8 @@ function mapasDe(L){
   if(Array.isArray(L.mapas)) return L.mapas;
   return L.img||(L.zonas||[]).length?[{id:"planta",nombre:"Planta",img:L.img?Object.assign({key:"layout_img"},L.img):null,zonas:L.zonas||[]}]:[];
 }
+// Zoom del plano: cada equipo recuerda el último que eligió (50 % para ver la planta completa).
+function zoomLayout(){ if(S.sel.zoomLy==null){ let z=1; try{ z=Number(localStorage.getItem("sl_zoom_ly"))||1; }catch(e){} S.sel.zoomLy=z; } return S.sel.zoomLy; }
 const layoutCfg=()=>LY.draft||{mapas:mapasDe(S.config.layout)};
 // Mapa elegido en este equipo (se recuerda); si ya no existe, el primero.
 try{ S.sel.mapa=localStorage.getItem("sl_mapa")||""; }catch(e){}
@@ -26,8 +28,7 @@ function mapaActual(L){ return L.mapas.find(m=>m.id===S.sel.mapa)||L.mapas[0]||n
 async function cargarImagenMapa(m){
   const im=m?.img; if(!im||LY.cargando.has(im.key)||LY.imgs[im.key]?.v===im.v) return;
   LY.cargando.add(im.key);
-  try{ const {data,error}=await Store.sb.from("sl_config").select("data").eq("id",im.key).maybeSingle();
-    if(error) throw error; LY.imgs[im.key]={v:im.v,url:data?.data?.data||""}; }
+  try{ const d=await Store.get("config",im.key); LY.imgs[im.key]={v:im.v,url:d?.data||""}; }
   catch(e){ toast("No se pudo cargar la imagen ("+(e.message||e.code)+")."); }
   finally{ LY.cargando.delete(im.key); if(S.view==="lineas"&&S.sel.vistaLineas==="layout") render(); }
 }
@@ -52,7 +53,7 @@ function viewLayout(app){
   const zonas=(m?.zonas||[]).map(z=>Object.assign({},z,{e:estadoZona(z,board)}));
   const cuenta=k=>zonas.filter(z=>z.e.k===k).length;
   const vencidas=mp=>(mp.zonas||[]).filter(z=>estadoZona(z,board).k==="due").length;
-  const zoom=S.sel.zoomLy||1, cache=img&&LY.imgs[img.key], url=cache&&cache.v===img.v?cache.url:"";
+  const zoom=zoomLayout(), cache=img&&LY.imgs[img.key], url=cache&&cache.v===img.v?cache.url:"";
   const flujo=editando&&LY.modo==="flujo", rutasModo=editando&&LY.modo==="rutas", finales=finalesConFlujo(), fin=finales.includes(S.sel.flujoLy)?S.sel.flujoLy:"";
   // Rutas de material: en la vista, la elegida en «Mostrar ruta de»; en el modo Rutas de la edición, todas las del mapa.
   const rutasMapa=m?Object.entries(rutasCfg()).filter(([k])=>flechasRuta(k,m).length):[], rutaSel=rutasMapa.some(([k])=>k===S.sel.rutaLy)?S.sel.rutaLy:"";
@@ -83,7 +84,7 @@ function viewLayout(app){
   ${m?`<div class="ly-leyenda">${["due","soon","ok","stop","none"].map(k=>`<span class="ly-key ly-${k}"><i></i>${LY_ESTADO[k].l}${k==="none"?"":` <b class="num">${cuenta(k)}</b>`}</span>`).join("")}</div>`:""}`}
   ${!m?`<div class="panel empty">${can.admin()?(editando?"Crea el primer plano con <b>Nuevo plano</b>; luego sube su imagen y marca las estaciones.":"Aún no hay planos. Presiona <b>Editar layout</b> para crear uno, subir su imagen y marcar las estaciones."):"El administrador aún no ha configurado el layout de la planta."}</div>`
   :!img?`<div class="panel empty">${editando?`Sube la imagen de <b>${esc(m.nombre)}</b> (JPG o PNG) para empezar a marcar las estaciones.`:`El plano <b>${esc(m.nombre)}</b> aún no tiene imagen.`}</div>`
-  :`<div class="ly-tools row"><span class="muted small">Zoom</span>${[1,1.5,2,3].map(z=>`<button class="btn ${zoom===z?"pri":"ghost"}" data-zoom="${z}">${z*100}%</button>`).join("")}</div>
+  :`<div class="ly-tools row"><span class="muted small">Zoom</span>${[.5,.75,1,1.5,2,3].map(z=>`<button class="btn ${zoom===z?"pri":"ghost"}" data-zoom="${z}">${z*100}%</button>`).join("")}</div>
   <div class="ly-scroll panel"><div class="ly-plano ${editando&&!flujo&&!rutasModo?"editando":""} ${flujo||rutasModo?"conectando":""}" id="ly-plano" style="width:${zoom*100}%;aspect-ratio:${img.w}/${img.h}">
     ${url?`<img src="${url}" alt="Plano: ${esc(m.nombre)}" draggable="false">`:`<div class="empty">${cache&&cache.v===img.v?"No se encontró la imagen. Súbela de nuevo en Editar layout.":"Cargando imagen…"}</div>`}
     ${svgFlechas(rutasModo?[]:flechas,img)}${svgFlechas(fRutas,img,"ruta")}
@@ -100,7 +101,7 @@ function viewLayout(app){
   app.querySelectorAll("[data-modo]").forEach(b=>b.onclick=()=>{ LY.modo=b.dataset.modo; LY.origen=null; LY.sel=null; render(); });
   on("y-fecha","onchange",e=>cambiarFecha(e.target.value));
   on("y-turno","onchange",e=>cambiarTurno(e.target.value));
-  app.querySelectorAll("[data-zoom]").forEach(b=>b.onclick=()=>{S.sel.zoomLy=Number(b.dataset.zoom); render();});
+  app.querySelectorAll("[data-zoom]").forEach(b=>b.onclick=()=>{S.sel.zoomLy=Number(b.dataset.zoom); try{ localStorage.setItem("sl_zoom_ly",b.dataset.zoom); }catch(e){} render();});
   on("ly-edit","onclick",()=>{LY.edit=true; LY.draft=null; LY.sel=null; render();});
   on("ly-cancel","onclick",()=>{ const salir=()=>{LY.edit=false; LY.draft=null; LY.sel=null; render();};
     if(LY.draft) confirmBox("¿Descartar los cambios a las estaciones?","Descartar",salir); else salir(); });

@@ -219,6 +219,24 @@ En **Ajustes → Modelos de medición** el administrador elige cómo se mide la 
 
 La tabla del plan muestra por defecto solo **los ensambles que corren** (el turno actual y los que vienen); *Ver también los turnos que ya terminaron* muestra todo. El material del plan está en **Cortos**.
 
+## Barra superior y actualización
+
+Arriba de cada pantalla está quién usa la app (**nombre, correo y rol**), el estado de la conexión (**● En línea** / **● Sin conexión**) y los botones **Avisos, Contraseña, Idioma, Tema y Salir**. El menú lateral queda solo con las pestañas.
+
+Los datos se actualizan solos con la conexión en vivo de Supabase. Si esa conexión se cae (internet, el equipo se suspende, el servidor la cierra), la app **se reconecta sola** y vuelve a leer; también relee al regresar a la ventana, al volver el internet y como red de seguridad cada 5 minutos (cada 20 s mientras no hay conexión en vivo). Si alguien dejó el cursor en un campo sin escribir por más de 15 s, la pantalla se actualiza igual y el cursor vuelve a su lugar. El programa de escritorio no frena la app cuando la ventana está minimizada.
+
+En **Líneas → Layout**, el **Zoom** va de 50 % (planta completa) a 300 %; cada equipo recuerda el último.
+
+## Modo local (sin servidor, solo escritorio)
+
+Para equipos sin servidor: el programa de escritorio puede guardar todo en **archivos** en lugar de Supabase. Se activa en la pantalla de inicio (**Trabajar sin servidor**) o en **Ajustes → Captura local**. Las pantallas son las mismas.
+
+- **Carpeta del equipo** (por omisión `Documentos\Surtido de Linea`): `usuarios.json` (usuarios de ese equipo, PIN cifrado) y `registros\entregas-AAAA-MM.json` / `eventos-AAAA-MM.json` (lo capturado en ese equipo, un archivo por mes). Al abrir, la app **revisa si existen** el archivo de usuarios y el registro de entregas; si falta el registro lo crea, y si falta el de usuarios pide crear el primer administrador.
+- **Carpeta de SharePoint** (opcional): una biblioteca de SharePoint sincronizada con OneDrive en cada equipo (Explorador → *Sincronizar* o *Agregar acceso directo a Mis archivos*). Ahí van el plan, el BOM, los ajustes y BAAN (`datos\<tabla>\<id>.json`, un archivo por registro para que dos equipos no choquen) y una copia de los registros de cada equipo (`registros\<EQUIPO>\`), así todos ven el plan y lo surtido. Los cambios de otros equipos aparecen en segundos (la app revisa los archivos cada 4 s). Sin carpeta de SharePoint, todo queda en el equipo.
+- **Entrar:** gafete + PIN. **Usuarios** se vuelve el **UserMaster** del equipo: dar de alta (con PIN para quien usa la app; sin PIN para quien solo recibe material), cambiar rol, cambiar PIN y dar de baja. Siempre queda al menos un administrador.
+- **Copiar plan, BOM y ajustes a la carpeta** (Ajustes, estando con servidor) pasa lo que hay en Supabase a los archivos para arrancar el modo local con los mismos datos.
+- En modo local no hay avisos del servidor ni solicitudes de acceso por correo. **Volver a usar el servidor** regresa a Supabase; lo capturado en archivos se queda en la carpeta.
+
 ## Datos guardados
 
 Todo se guarda en la base de datos de Supabase del proyecto, en las tablas `sl_*` (Control de Personal usa otras tablas del mismo proyecto). **Ajustes → Datos guardados** muestra qué hay en cada tabla (lo cargado en el equipo; surtidos y eventos de la fecha elegida) y **Descargar respaldo (Excel)** baja una hoja por tabla.
@@ -317,14 +335,15 @@ img/                  Logotipo de la barra (logo.svg) e íconos de la pestaña y
 css/estilos.css       Estilos (tema claro y oscuro, menú lateral, tablero)
 js/
   config.js           URL y clave pública de Supabase
-  almacen.js          Lectura y escritura en Supabase (tablas sl_*) con tiempo real
+  almacen.js          Lectura y escritura en Supabase (tablas sl_*) con tiempo real y reconexión
+  local.js            Modo local (escritorio): almacén en archivos, entrada con PIN, UserMaster y Ajustes → Captura local
   estado.js           Estado de la app, parámetros, roles y permisos
   calculo.js          Cálculo del programa de surtido (paros, reconteos, arranque)
   flujo.js            Flujo entre procesos: subensambles, dónde se producen y se consumen
   baan.js             Datos de BAAN: WO, inventario y material para el plan
   rutas.js            Rutas de material: pasos por área, movimientos programados y material en tránsito
   fijos.js            Ensambles fijos: turnos generados (UPH × horas libres) y búsqueda de planes por id
-  sesion.js           Navegación, menú y usuario en sesión
+  sesion.js           Navegación, menú y barra superior (usuario, conexión y acciones)
   acceso.js           Inicio de sesión, solicitar acceso, primer ingreso y cambio de contraseña
   avisos.js           Avisos (campana): lista, leídos y aviso al llegar uno nuevo
   grafica.js          Gráfica de barras apiladas (a tiempo, tarde, no surtido)
@@ -343,7 +362,7 @@ js/
   utilidades.js       Guardado con manejo de errores, confirmaciones y Excel
   arranque.js         Inicia la app (va al final del orden de carga)
 supabase/migrations/  Esquema de la base de datos
-escritorio/           Versión de escritorio para Windows (Electron): main.js, construir.js, librerías y fuentes
+escritorio/           Versión de escritorio para Windows (Electron): main.js, local.js (modo local), sql.js, construir.js, librerías y fuentes
 supabase/functions/   Edge Functions sl-aprobar-acceso (crea la cuenta al aprobar) y sl-restablecer-contrasena
 ```
 

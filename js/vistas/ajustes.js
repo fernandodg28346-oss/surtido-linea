@@ -35,6 +35,7 @@ function viewAjustes(app){
   ${permisosPanel()}
   ${inventarioPanel()}
   ${sqlPanel()}
+  ${localPanel()}
   ${datosPanel()}`;
   document.getElementById("f-cfg").onsubmit=async e=>{e.preventDefault();
     const turnos={}; Object.keys(c.turnos).forEach(t=>turnos[t]={inicio:ffv(`c-${t}-i`),fin:ffv(`c-${t}-f`)});
@@ -43,6 +44,7 @@ function viewAjustes(app){
   bindPlegables(app);
   bindMedicion(app);
   bindDatos(app);
+  bindLocal(app);
   bindPermisos(app);
   bindSql(app);
   bindInventario(app);
@@ -146,7 +148,7 @@ function datosTablas(){
 }
 function datosPanel(){
   const ts=datosTablas();
-  return plegable("aj-datos","","<h3>Datos guardados</h3>",`<span class="muted small">Base de datos en la nube (Supabase)</span>`,`<div class="pb" style="padding-bottom:0"><p class="small muted" style="margin:0">Todo se guarda en la base de datos de Supabase del proyecto, en tablas que empiezan con <span class="mono">sl_</span> (la app Control de Personal usa otras tablas del mismo proyecto). Cada equipo lee de ahí: lo que ves aquí es lo cargado en este equipo. Lo que se trae de BAAN se guarda en <span class="mono">sl_baan</span>; el servidor de la empresa solo se consulta, nunca se modifica.</p></div>
+  return plegable("aj-datos","","<h3>Datos guardados</h3>",`<span class="muted small">${Store.local?"Archivos locales y carpeta de SharePoint":"Base de datos en la nube (Supabase)"}</span>`,`<div class="pb" style="padding-bottom:0"><p class="small muted" style="margin:0">Todo se guarda en la base de datos de Supabase del proyecto, en tablas que empiezan con <span class="mono">sl_</span> (la app Control de Personal usa otras tablas del mismo proyecto). Cada equipo lee de ahí: lo que ves aquí es lo cargado en este equipo. Lo que se trae de BAAN se guarda en <span class="mono">sl_baan</span>; el servidor de la empresa solo se consulta, nunca se modifica.</p></div>
     <div class="tbl-wrap"><table><thead><tr><th>Qué</th><th>Tabla</th><th class="num">Registros</th></tr></thead>
     <tbody>${ts.map(x=>`<tr><td>${esc(x.l)}</td><td class="mono">${x.t}</td><td class="num">${fmtN(Object.keys(x.d).length)}</td></tr>`).join("")}</tbody></table></div>
     <div class="pb"><button class="btn" id="dt-xl">Descargar respaldo (Excel)</button></div>`,'style="margin-top:16px"');

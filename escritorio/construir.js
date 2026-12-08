@@ -36,7 +36,7 @@ const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
   if (/(src|href)="https?:/.test(html)) throw new Error("index.html aún carga algo de internet: " + html.match(/(src|href)="https?:[^"]+"/)[0]);
   fs.writeFileSync(idx, html);
   // 3. Proceso principal de Electron.
-  for (const x of ["main.js", "preload.js", "sql.js"]) copiar(path.join(AQUI, x), path.join(BUILD, x));
+  for (const x of ["main.js", "preload.js", "sql.js", "local.js"]) copiar(path.join(AQUI, x), path.join(BUILD, x));
   // Servidor y tablas predeterminados de la empresa: archivo local, no se sube al repositorio (es público).
   if (fs.existsSync(path.join(AQUI, "sql-predeterminado.json"))) copiar(path.join(AQUI, "sql-predeterminado.json"), path.join(BUILD, "sql-predeterminado.json"));
   fs.writeFileSync(path.join(BUILD, "package.json"), JSON.stringify({ name: "surtido-de-linea", productName: NOMBRE, version, main: "main.js", private: true }, null, 2));

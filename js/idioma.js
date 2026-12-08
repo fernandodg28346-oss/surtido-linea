@@ -265,6 +265,27 @@ Object.assign(EN,{
 "de":"of","y":"and","con":"with","sin":"without","para":"for","por":"by","del":"of the","el":"the","la":"the","los":"the","las":"the","en":"in","al":"to the","o":"or",
 });
 
+// 2.3.0: barra superior, zoom, modo local y UserMaster.
+Object.assign(EN,{
+  "En línea":"Online","Sin conexión":"Offline","Modo local":"Local mode","Captura local (sin servidor)":"Local capture (no server)",
+  "Modo local activo":"Local mode on","Usando el servidor":"Using the server","Revisando archivos…":"Checking files…",
+  "Sí existe":"Exists","No existe":"Missing","Equipo":"Computer","Carpeta del equipo":"Computer folder","Archivo de usuarios":"Users file",
+  "Registro de entregas (este mes)":"Deliveries record (this month)","Carpeta de SharePoint":"SharePoint folder",
+  "Sin elegir (los datos quedan solo en este equipo)":"Not chosen (data stays on this computer only)",
+  "Elegir carpeta de SharePoint":"Choose SharePoint folder","Cambiar carpeta de SharePoint":"Change SharePoint folder","Quitar carpeta de SharePoint":"Remove SharePoint folder",
+  "Cambiar carpeta del equipo":"Change computer folder","Crear archivos que falten":"Create missing files",
+  "Volver a usar el servidor":"Use the server again","Trabajar sin servidor":"Work without server","Trabajar sin servidor (modo local)":"Work without server (local mode)",
+  "Copiar plan, BOM y ajustes a la carpeta":"Copy plan, BOM and settings to the folder","Usar el servidor (con internet)":"Use the server (internet)",
+  "Preparar este equipo":"Set up this computer","Primer administrador de este equipo":"First administrator of this computer",
+  "PIN (4 a 8 números)":"PIN (4 to 8 digits)","Repite el PIN":"Repeat the PIN","Crear archivos y entrar":"Create files and sign in","Entrar":"Sign in",
+  "PIN incorrecto.":"Wrong PIN.","Ese gafete no tiene acceso en este equipo.":"That badge has no access on this computer.",
+  "Usuarios de este equipo":"Users of this computer","Dar de alta":"Add user","Usuarios registrados":"Registered users","Entra":"Can sign in",
+  "Con PIN":"Has PIN","Cambiar PIN":"Change PIN","Dar PIN":"Give PIN","Dar de baja":"Remove","Cambiar mi PIN":"Change my PIN",
+  "PIN nuevo (4 a 8 números)":"New PIN (4 to 8 digits)","Guardar PIN":"Save PIN","PIN guardado.":"PIN saved.",
+  "PIN (4 a 8 números; vacío si solo recibe material)":"PIN (4 to 8 digits; empty if they only receive material)",
+  "Usuario dado de alta.":"User added.","Usuario dado de baja.":"User removed.","Debe quedar al menos un administrador.":"At least one administrator must remain.",
+  "Plan en la carpeta:":"Plan in the folder:","Archivos locales y carpeta de SharePoint":"Local files and SharePoint folder",
+});
 Object.assign(EN,{
 "está registrado solo para recibir material. Pide al administrador que te asigne otro rol en Usuarios":"is registered only to receive material. Ask the administrator to assign you another role in Users",
 "no tiene ninguna pestaña habilitada. Pide al administrador que revise los permisos en Ajustes":"has no tab enabled. Ask the administrator to check the permissions in Settings",
