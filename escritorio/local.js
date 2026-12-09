@@ -1,13 +1,16 @@
 // Modo local (sin servidor): los datos se guardan en archivos en lugar de Supabase.
 //
 // · Carpeta del equipo (por máquina), por omisión Documentos\Surtido de Linea:
-//     usuarios.json                    → usuarios de ESTE equipo (UserMaster), con su PIN cifrado.
+//     usuarios.json                    → usuarios (UserMaster), con su PIN cifrado, si no hay carpeta compartida.
 //     registros\entregas-AAAA-MM.json  → entregas (surtidos) capturadas en este equipo, un archivo por mes.
 //     registros\eventos-AAAA-MM.json   → paros, conteos, validaciones y movimientos capturados aquí.
 // · Carpeta compartida (opcional): una carpeta de SharePoint sincronizada con OneDrive en cada equipo.
 //     datos\<tabla>\<id>.json          → plan, BOM, fijos, configuración, inventario (un archivo por registro,
 //                                        para que dos equipos que cambian cosas distintas no choquen).
 //     registros\<EQUIPO>\...           → copia de los registros de cada equipo, para que todos vean lo surtido.
+//     usuarios\<id>.json               → usuarios compartidos por todos los equipos (uno por archivo).
+//   Deshacer una entrega de otro equipo deja una marca «__borrados» en el registro de quien deshace (nadie
+//   escribe en el archivo de otro equipo); al leer, gana lo más reciente entre el registro y la marca.
 //   Sin carpeta compartida, «datos» queda en la carpeta del equipo.
 const { app, ipcMain, dialog, BrowserWindow } = require("electron");
 const path = require("path");
@@ -57,9 +60,11 @@ const cfg = () => leerConfig();
 const baseDatos = () => { const c = cfg(); return path.join(c.carpetaCompartida || c.carpetaLocal, "datos"); };
 const dirTabla = (t) => path.join(baseDatos(), t);
 const archivoUsuarios = () => path.join(cfg().carpetaLocal, "usuarios.json");
+const dirUsuariosComp = () => { const c = cfg(); return c.carpetaCompartida ? path.join(c.carpetaCompartida, "usuarios") : ""; };
 const dirRegistrosLocal = () => path.join(cfg().carpetaLocal, "registros");
 const dirRegistrosCompartidos = () => { const c = cfg(); return c.carpetaCompartida ? path.join(c.carpetaCompartida, "registros") : ""; };
-const mesDe = (fecha) => (/^\d{4}-\d{2}/.test(fecha || "") ? fecha.slice(0, 7) : new Date().toISOString().slice(0, 7));
+const hoyLocal = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const mesDe = (fecha) => (/^\d{4}-\d{2}/.test(fecha || "") ? fecha.slice(0, 7) : hoyLocal());
 const archivoRegistro = (tabla, mes) => path.join(dirRegistrosLocal(), `${TABLAS_REGISTRO[tabla]}-${mes}.json`);
 
 function validarTabla(t) {
@@ -67,8 +72,31 @@ function validarTabla(t) {
   throw new Error("Tabla no válida: " + t);
 }
 
-// ---------- usuarios (por equipo) ----------
-function leerUsuarios() { return leerJson(archivoUsuarios(), null); }
+// ---------- usuarios ----------
+// Con carpeta compartida: un archivo por usuario en SharePoint (todos los equipos ven la misma lista). La primera vez
+// se pasan ahí los usuarios que el equipo tenía en su usuarios.json. Sin carpeta compartida: usuarios.json del equipo.
+function leerUsuarios() {
+  const dir = dirUsuariosComp();
+  if (!dir) return leerJson(archivoUsuarios(), null);
+  const local = leerJson(archivoUsuarios(), null);
+  const out = {};
+  if (existe(dir)) for (const f of fs.readdirSync(dir)) { if (!f.endsWith(".json")) continue; const d = leerJson(path.join(dir, f), null); if (d) out[idDeArchivo(f)] = d; }
+  if (local) { let paso = false; for (const [id, d] of Object.entries(local)) if (!out[id]) { escribirJson(path.join(dir, nombreArchivo(id)), d); out[id] = d; paso = true; }
+    if (paso) log("Usuarios del equipo pasados a la carpeta compartida"); }
+  if (!existe(dir) && !local) return null;
+  return out;
+}
+function escribirUsuario(id, d) {
+  const dir = dirUsuariosComp();
+  if (dir) return escribirJson(path.join(dir, nombreArchivo(id)), d);
+  const u = leerJson(archivoUsuarios(), {}) || {}; u[id] = d; escribirJson(archivoUsuarios(), u);
+}
+function borrarUsuario(id) {
+  const dir = dirUsuariosComp();
+  if (dir) { try { fs.unlinkSync(path.join(dir, nombreArchivo(id))); } catch {} }
+  // También del archivo del equipo, para que no vuelva a pasarse a la carpeta compartida.
+  const u = leerJson(archivoUsuarios(), null); if (u && u[id]) { delete u[id]; escribirJson(archivoUsuarios(), u); }
+}
 function usuariosPublicos() {
   const u = leerUsuarios() || {};
   const out = {};
@@ -90,9 +118,16 @@ function archivosDelMes(tabla, mes) {
   }
   return lista;
 }
+// Junta los registros de todos los equipos: por id gana el más reciente; una marca de borrado más reciente lo quita.
 function leerRegistros(tabla, meses) {
-  const out = {};
-  for (const mes of meses) for (const f of archivosDelMes(tabla, mes)) Object.assign(out, leerJson(f, {}));
+  const out = {}, ts = {}, borr = {};
+  for (const mes of meses) for (const f of archivosDelMes(tabla, mes)) {
+    const v = leerJson(f, {}) || {};
+    for (const [id, t] of Object.entries(v.__borrados || {})) borr[id] = Math.max(borr[id] || 0, t);
+    for (const [id, d] of Object.entries(v)) { if (id === "__borrados" || !d) continue; const t = d._ts || 0; if (!(id in out) || t >= ts[id]) { out[id] = d; ts[id] = t; } }
+  }
+  for (const id of Object.keys(out)) if (borr[id] != null && borr[id] >= ts[id]) delete out[id];
+  for (const id of Object.keys(out)) { const c = Object.assign({}, out[id]); delete c._ts; out[id] = c; }
   return out;
 }
 function mesesEntre(desde, hasta) {
@@ -114,17 +149,33 @@ function cambiarRegistro(tabla, mes, fn) {
   const comp = dirRegistrosCompartidos();
   if (comp) { try { escribirJson(path.join(comp, EQUIPO, path.basename(f)), v); } catch (e) { log("No se pudo copiar a la carpeta compartida:", e.message); } }
 }
-// Para borrar por id sin saber la fecha: se busca en los archivos de este equipo (los más recientes primero).
+// Deshacer (borrar por id, sea de este equipo o de otro): se busca el mes del registro (los más recientes primero),
+// se quita del archivo propio si está ahí y se deja la marca de borrado para que tampoco cuente el de otro equipo.
 function borrarRegistro(tabla, id) {
-  const dir = dirRegistrosLocal(); if (!existe(dir)) return false;
-  const pref = TABLAS_REGISTRO[tabla] + "-";
-  const archivos = fs.readdirSync(dir).filter((x) => x.startsWith(pref) && x.endsWith(".json")).sort().reverse();
-  for (const a of archivos) {
-    const mes = a.slice(pref.length, -5);
-    const v = leerJson(path.join(dir, a), {});
-    if (v[id]) { cambiarRegistro(tabla, mes, (r) => { delete r[id]; }); return true; }
+  for (const mes of todosLosMeses(tabla).reverse()) {
+    let esta = false;
+    for (const f of archivosDelMes(tabla, mes)) { const v = leerJson(f, {}) || {}; if (v[id] && id !== "__borrados") { esta = true; break; } }
+    if (!esta) continue;
+    cambiarRegistro(tabla, mes, (r) => { delete r[id]; r.__borrados = r.__borrados || {}; r.__borrados[id] = Date.now(); });
+    return true;
   }
   return false;
+}
+// Copia a la carpeta compartida los registros propios que falten o estén atrasados allá (p. ej. capturados antes de
+// elegir la carpeta, o cuando OneDrive no estaba disponible).
+function sincronizarPropios() {
+  const comp = dirRegistrosCompartidos(), dir = dirRegistrosLocal();
+  if (!comp || !existe(dir)) return 0;
+  let n = 0;
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".json")) continue;
+    const de = path.join(dir, f), a = path.join(comp, EQUIPO, f);
+    try { const s1 = fs.statSync(de); let s2 = null; try { s2 = fs.statSync(a); } catch {}
+      if (!s2 || s2.size !== s1.size || s2.mtimeMs < s1.mtimeMs) { escribirJson(a, leerJson(de, {})); n++; } }
+    catch (e) { log("No se pudo copiar", f, "a la carpeta compartida:", e.message); }
+  }
+  if (n) log("Registros copiados a la carpeta compartida:", n);
+  return n;
 }
 
 // ---------- operaciones que pide la app ----------
@@ -166,12 +217,18 @@ function guardar(tabla, id, data, soloNuevo) {
   if (tabla === "gafetes") {
     const u = leerUsuarios() || {};
     if (soloNuevo && u[id]) throw new Error("Ya existe");
-    const prev = u[id] || {};
-    u[id] = Object.assign({}, data, prev.pinHash ? { pinHash: prev.pinHash, pinSal: prev.pinSal } : {});
-    escribirJson(archivoUsuarios(), u); return true;
+    const prev = u[id] || {}, d = Object.assign({}, data);
+    // El máster es el primer administrador y no se puede quitar ni cambiar de rol desde la app.
+    const nadie = !Object.values(u).some((x) => x.master);
+    d.master = prev.master || (nadie && d.rol === "admin") || false;
+    if (prev.master) { d.rol = "admin"; d.user_id = prev.user_id; }
+    if (prev.pinHash) { d.pinHash = prev.pinHash; d.pinSal = prev.pinSal; }
+    escribirUsuario(id, d); return true;
   }
   if (TABLAS_REGISTRO[tabla]) {
-    cambiarRegistro(tabla, mesDe(data?.fecha), (r) => { if (soloNuevo && r[id]) throw new Error("Ya existe"); r[id] = data; });
+    const mes = mesDe(data?.fecha);
+    if (soloNuevo && leerRegistros(tabla, [mes])[id]) throw new Error("Ya existe");
+    cambiarRegistro(tabla, mes, (r) => { r[id] = Object.assign({}, data, { _ts: Date.now() }); });
     return true;
   }
   const f = path.join(dirTabla(tabla), nombreArchivo(id));
@@ -181,7 +238,7 @@ function guardar(tabla, id, data, soloNuevo) {
 function borrar(tabla, ids) {
   validarTabla(tabla);
   for (const id of ids) {
-    if (tabla === "gafetes") { const u = leerUsuarios() || {}; delete u[id]; escribirJson(archivoUsuarios(), u); }
+    if (tabla === "gafetes") { const u = leerUsuarios() || {}; if (u[id]?.master) throw new Error("El usuario máster no se puede dar de baja."); borrarUsuario(id); }
     else if (TABLAS_REGISTRO[tabla]) borrarRegistro(tabla, id);
     else { try { fs.unlinkSync(path.join(dirTabla(tabla), nombreArchivo(id))); } catch {} }
   }
@@ -191,7 +248,12 @@ function borrar(tabla, ids) {
 function firma(tabla, filtro = {}) {
   validarTabla(tabla);
   const st = (p) => { try { const s = fs.statSync(p); return s.mtimeMs + ":" + s.size; } catch { return "-"; } };
-  if (tabla === "gafetes") return st(archivoUsuarios());
+  if (tabla === "gafetes") {
+    const dir = dirUsuariosComp(); if (!dir) return st(archivoUsuarios());
+    if (!existe(dir)) return "0";
+    let n = 0, max = 0; for (const f of fs.readdirSync(dir)) { n++; try { max = Math.max(max, fs.statSync(path.join(dir, f)).mtimeMs); } catch {} }
+    return n + ":" + max;
+  }
   if (TABLAS_REGISTRO[tabla]) {
     const mes = filtro.field === "fecha" && filtro.value ? mesDe(filtro.value) : mesDe();
     return archivosDelMes(tabla, mes).map(st).join("|");
@@ -211,17 +273,31 @@ function estado() {
     modo: c.modo, equipo: EQUIPO, carpetaLocal: c.carpetaLocal, carpetaCompartida: comp,
     carpetaLocalExiste: existe(c.carpetaLocal),
     compartidaExiste: comp ? existe(comp) : null,
-    usuarios: { archivo: archivoUsuarios(), existe: !!u, total: u ? Object.keys(u).length : 0, admins: u ? Object.values(u).filter((x) => x.rol === "admin").length : 0 },
+    usuarios: { archivo: dirUsuariosComp() || archivoUsuarios(), compartidos: !!dirUsuariosComp(), existe: !!u, total: u ? Object.keys(u).length : 0,
+      admins: u ? Object.values(u).filter((x) => x.rol === "admin").length : 0, master: u ? (Object.values(u).find((x) => x.master)?.nombre || "") : "" },
+    equipos: equiposCompartidos(mes),
     entregas: { archivo: archivoRegistro("surtidos", mes), existe: existe(archivoRegistro("surtidos", mes)) },
     eventos: { archivo: archivoRegistro("eventos", mes), existe: existe(archivoRegistro("eventos", mes)) },
     datos: { carpeta: baseDatos(), plan: existe(dirTabla("plan")) ? fs.readdirSync(dirTabla("plan")).filter((f) => f.endsWith(".json")).length : 0 },
   };
 }
+// Equipos que ya dejaron sus registros en la carpeta compartida, con la hora de su último cambio y cuántas entregas
+// tienen este mes (para revisar que todos están sincronizando).
+function equiposCompartidos(mes) {
+  const comp = dirRegistrosCompartidos(); if (!comp || !existe(comp)) return [];
+  return fs.readdirSync(comp).filter((eq) => { try { return fs.statSync(path.join(comp, eq)).isDirectory(); } catch { return false; } }).map((eq) => {
+    const f = path.join(comp, eq, `entregas-${mes}.json`); let mod = 0, n = 0;
+    try { mod = fs.statSync(f).mtimeMs; const v = leerJson(f, {}) || {}; n = Object.keys(v).filter((k) => k !== "__borrados").length; } catch {}
+    return { equipo: eq, esteEquipo: eq === EQUIPO, ultimo: mod, entregas: n };
+  });
+}
 // Crea lo que falte: carpeta del equipo, archivo de usuarios (vacío), archivo de entregas y de eventos del mes.
 function crearArchivos() {
   const c = cfg(), mes = mesDe();
   fs.mkdirSync(c.carpetaLocal, { recursive: true });
-  if (!leerUsuarios()) escribirJson(archivoUsuarios(), {});
+  if (dirUsuariosComp()) fs.mkdirSync(dirUsuariosComp(), { recursive: true });
+  else if (!leerUsuarios()) escribirJson(archivoUsuarios(), {});
+  sincronizarPropios();
   for (const t of Object.keys(TABLAS_REGISTRO)) if (!existe(archivoRegistro(t, mes))) cambiarRegistro(t, mes, () => {});
   fs.mkdirSync(baseDatos(), { recursive: true });
   return estado();
@@ -235,10 +311,9 @@ function verificarPin(id, pin) {
 function fijarPin(id, pin) {
   if (!/^\d{4,8}$/.test(String(pin))) throw new Error("El PIN debe tener de 4 a 8 números.");
   const u = leerUsuarios() || {};
-  if (!u[id]) throw new Error("No existe ese usuario en este equipo.");
+  if (!u[id]) throw new Error("No existe ese usuario.");
   const sal = crypto.randomBytes(8).toString("hex");
-  u[id].pinSal = sal; u[id].pinHash = hashPin(pin, sal);
-  escribirJson(archivoUsuarios(), u); return true;
+  escribirUsuario(id, Object.assign({}, u[id], { pinSal: sal, pinHash: hashPin(pin, sal) })); return true;
 }
 
 function registrar(logger) {
@@ -260,6 +335,9 @@ function registrar(logger) {
   h("local:firma", (t, f) => firma(t, f || {}));
   h("local:verificarPin", (id, pin) => verificarPin(id, pin));
   h("local:fijarPin", (id, pin) => fijarPin(id, pin));
+  h("local:sincronizar", () => sincronizarPropios());
+  // Cada minuto, en modo local, se revisa que los registros propios estén copiados en la carpeta compartida.
+  setInterval(() => { try { if (leerConfig().modo === "local") sincronizarPropios(); } catch {} }, 60000).unref();
 }
 
-module.exports = { registrar, _prueba: { listar, rango, guardar, borrar, firma, estado, crearArchivos, verificarPin, fijarPin, guardarConfig, leerConfig } };
+module.exports = { registrar, _prueba: { sincronizarPropios, listar, rango, guardar, borrar, firma, estado, crearArchivos, verificarPin, fijarPin, guardarConfig, leerConfig } };

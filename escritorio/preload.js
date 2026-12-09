@@ -27,5 +27,6 @@ contextBridge.exposeInMainWorld("slEscritorio", {
     firma: (t, f) => ipcRenderer.invoke("local:firma", t, f),
     verificarPin: (id, pin) => ipcRenderer.invoke("local:verificarPin", id, pin),
     fijarPin: (id, pin) => ipcRenderer.invoke("local:fijarPin", id, pin),
+    sincronizar: () => ipcRenderer.invoke("local:sincronizar"),
   },
 });

@@ -82,6 +82,7 @@ function viewSurtido(app){
     const [pid,idx,est,np]=JSON.parse(b.dataset.confirm); const p=planPorId(pid);
     const it=computeItems(p).items.find(x=>x.estacion===est&&x.np===np); openConfirm(p,it,it.trips.find(t=>t.k===idx));
   });
+  bindDeshacer(app);
   app.querySelectorAll("[data-mover]").forEach(b=>b.onclick=()=>{
     const [pid,est,np,k]=JSON.parse(b.dataset.mover); const p=planPorId(pid);
     const it=computeItems(p).items.find(x=>x.estacion===est&&x.np===np); openConfirm(p,it,it?.trips.find(t=>t.k===k));
@@ -237,8 +238,17 @@ function npRow({p,it,statuses,nxt},now){
       ${can.ops()?`<button class="btn ghost" data-recount='${esc(JSON.stringify([p._id,it.estacion,it.np]))}'>Recontar material</button>`:""}</div>
     ${flujoTag(p,it)}
     ${rc?`<div class="recount-line">Reconteo ${fmtT(new Date(rc.ts))}: ${fmtN(rc.cantidad)} pzs (esperado ≈ ${fmtN(rc.esperado)}) · ${esc(rc.motivo)} · ${esc(rc.porNombre)}</div>`:""}
-    <div class="trips" aria-label="Surtidos del turno">${statuses.map(x=>`<span class="trip ${cls[x.s.key]} ${nxt&&x===nxt?"next":""}" title="${x.s.done?"Surtió "+esc(x.s.done.surtioNombre)+" · recibió "+esc(x.s.done.recibioNombre)+" · "+fmtT(new Date(x.s.done.ts)):x.t.at?"Programado "+fmtT(x.t.at):"En pausa: línea detenida"}">${x.s.done&&!x.t.at?fmtT(new Date(x.s.done.ts)):x.t.at?fmtT(x.t.at):"pausa"}</span>`).join("")}</div>
+    <div class="trips" aria-label="Surtidos del turno">${statuses.map(x=>`<span class="trip ${cls[x.s.key]} ${nxt&&x===nxt?"next":""}" ${x.s.done&&puedeDeshacer(x.s.done)?`data-deshacer="${esc(x.t.id)}" role="button" tabindex="0"`:""} title="${x.s.done?"Surtió "+esc(x.s.done.surtioNombre)+" · recibió "+esc(x.s.done.recibioNombre)+" · "+fmtT(new Date(x.s.done.ts))+(puedeDeshacer(x.s.done)?" · toca para deshacer":""):x.t.at?"Programado "+fmtT(x.t.at):"En pausa: línea detenida"}">${x.s.done&&!x.t.at?fmtT(new Date(x.s.done.ts)):x.t.at?fmtT(x.t.at):"pausa"}</span>`).join("")}</div>
   </div>`;
+}
+// Deshacer un surtido confirmado (por error o en la línea equivocada): quien lo surtió, un líder o un administrador.
+// En modo local funciona aunque se haya confirmado en otro equipo.
+const puedeDeshacer=d=>!!d&&(can.admin()||S.me?.rol==="lider"||d.surtio===S.me?.gafete);
+function bindDeshacer(app){
+  app.querySelectorAll("[data-deshacer]").forEach(b=>{ const ir=()=>{ const d=S.surtidos[b.dataset.deshacer]; if(!d) return;
+    confirmBox(`¿Deshacer el surtido de ${fmtN(d.cantidad)} pzs de ${d.np} (${d.linea} / ${d.estacion}) que surtió ${d.surtioNombre} a las ${fmtT(new Date(d.ts))}? Vuelve a quedar pendiente.`,"Deshacer surtido",
+      async()=>{ if(await safeWrite(()=>Store.del("surtidos",d._id||b.dataset.deshacer))) toast("Surtido deshecho: vuelve a quedar pendiente."); }); };
+    b.onclick=ir; b.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); ir(); } }; });
 }
 // En la estación que consume un subensamble: de qué línea viene y cuánto llega del almacén.
 function flujoTag(p,it){

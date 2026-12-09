@@ -159,6 +159,8 @@ td.num,th.num{text-align:right}
 .trips{grid-column:1/-1;display:flex;gap:3px;flex-wrap:wrap}
 .trip{font-family:var(--f-mono);font-size:10.5px;padding:2px 5px;border-radius:3px;border:1px solid var(--line);color:var(--ink-2);background:var(--panel-2)}
 .trip.done{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.trip[data-deshacer]{cursor:pointer}
+.trip[data-deshacer]:hover{border-color:var(--ok);text-decoration:line-through}
 .trip.late{background:var(--warn-soft);color:var(--warn);border-color:transparent}
 .trip.due{background:var(--bad-soft);color:var(--bad);border-color:transparent;font-weight:600}
 .trip.next{outline:2px solid var(--accent);outline-offset:-1px;color:var(--ink)}

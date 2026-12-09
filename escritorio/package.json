@@ -1,6 +1,6 @@
 {
   "name": "surtido-de-linea-escritorio",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": true,
   "description": "Genera la versión de escritorio (Windows) de Surtido de Línea a partir de la app web de este repositorio",
   "scripts": {

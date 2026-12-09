@@ -47,10 +47,11 @@ async function bootLocal(app){
   activarStoreLocal();
   let est;
   try{ est=await lc("estado"); }catch(e){ app.innerHTML=authCard(`<h2>No se pudieron revisar los archivos</h2><p class="err">${esc(e.message)}</p>${botonServidor()}`); return bindServidor(); }
-  Store.equipo=est.equipo; Store.email="Equipo "+est.equipo;
+  Store.equipo=est.equipo; Store.email="Equipo "+est.equipo; Store.compartida=!!est.carpetaCompartida;
   // Sin archivo de usuarios (o sin administrador): primera vez en este equipo.
   if(!est.usuarios.existe||!est.usuarios.admins) return renderLocalInicio(app,est);
   // Si falta el registro de entregas o de eventos del mes, se crea vacío.
+  lc("sincronizar").catch(()=>{}); // lo capturado antes de elegir la carpeta de SharePoint también se comparte
   if(!est.entregas.existe||!est.eventos.existe){ try{ est=await lc("crearArchivos"); toast("Se creó el registro de entregas de este mes."); }catch(e){ toast("No se pudo crear el registro de entregas ("+e.message+")."); } }
   LOCAL_EST=est;
   const us=await lc("listar","gafetes",{});
@@ -66,7 +67,7 @@ function checklistLocal(est){
   return `<div class="tbl-wrap"><table class="small"><tbody>
     <tr><td>Equipo</td><td class="mono">${esc(est.equipo)}</td></tr>
     <tr><td>Carpeta del equipo</td><td><span class="mono">${esc(est.carpetaLocal)}</span> ${marca(est.carpetaLocalExiste)}</td></tr>
-    <tr><td>Archivo de usuarios</td><td>${marca(est.usuarios.existe)}${est.usuarios.existe?` <span class="muted">${est.usuarios.total} usuario${est.usuarios.total===1?"":"s"}</span>`:""}</td></tr>
+    <tr><td>Usuarios</td><td>${marca(est.usuarios.existe)}${est.usuarios.existe?` <span class="muted">${est.usuarios.total} usuario${est.usuarios.total===1?"":"s"} · ${est.usuarios.compartidos?"compartidos en SharePoint":"solo en este equipo"}${est.usuarios.master?" · máster: "+esc(est.usuarios.master):""}</span>`:""}</td></tr>
     <tr><td>Registro de entregas (este mes)</td><td>${marca(est.entregas.existe)}</td></tr>
     <tr><td>Carpeta de SharePoint</td><td>${est.carpetaCompartida?`<span class="mono">${esc(est.carpetaCompartida)}</span> ${marca(est.compartidaExiste)}`:'<span class="muted">Sin elegir (los datos quedan solo en este equipo)</span>'}</td></tr>
   </tbody></table></div>`;
@@ -80,7 +81,7 @@ function renderLocalInicio(app,est){
     <p class="muted">Sin servidor, este equipo guarda sus usuarios y sus entregas en archivos propios. El plan se comparte con una carpeta de SharePoint sincronizada con OneDrive (opcional).</p>
     ${checklistLocal(est)}
     <div class="row" style="margin:10px 0 14px"><button type="button" class="btn" id="lc-comp">${est.carpetaCompartida?"Cambiar":"Elegir"} carpeta de SharePoint</button><button type="button" class="btn ghost" id="lc-dir">Cambiar carpeta del equipo</button></div>
-    <h3 style="margin:0 0 8px">Primer administrador de este equipo</h3>
+    <h3 style="margin:0 0 4px">Usuario máster</h3><p class="small muted" style="margin:0 0 8px">Si otro equipo ya está preparado, elige primero la carpeta de SharePoint: se usan los mismos usuarios y no hace falta crear otro.</p>
     <form id="f-lc" class="stack">
       <div class="row"><div class="fld"><label for="lc-g">Gafete</label><input id="lc-g" required autocomplete="off" class="w-sm"></div>
       <div class="fld" style="flex:1"><label for="lc-n">Nombre</label><input id="lc-n" required></div></div>
@@ -122,50 +123,66 @@ function renderLocalLogin(app,us,est){
     location.reload(); };
 }
 
-/* ---------- UserMaster: alta y baja de usuarios de este equipo ---------- */
+/* ---------- UserMaster: alta y baja de usuarios ----------
+   El máster (el primer administrador) da de alta a los administradores, uno por turno; cada administrador da de alta
+   y de baja al resto (materialistas, líderes, quien recibe material…). Al máster nadie lo puede quitar. */
 function viewUsuariosLocal(app){
-  const q=(S.sel.qGaf||"").toLowerCase();
-  const all=Object.values(S.gafetes).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  const q=(S.sel.qGaf||"").toLowerCase(), soyMaster=!!S.me.master, turnos=Object.keys(cfg().turnos||{T1:1,T2:1,T3:1});
+  const all=Object.values(S.gafetes).sort((a,b)=>(b.master?1:0)-(a.master?1:0)||(a.rol==="admin"?0:1)-(b.rol==="admin"?0:1)||a.nombre.localeCompare(b.nombre));
   const us=all.filter(u=>!q||(u.gafete+" "+u.nombre+" "+(u.area||"")).toLowerCase().includes(q));
-  const admins=all.filter(u=>u.rol==="admin").length;
-  const roleOpts=sel=>Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${sel===k?"selected":""}>${v.label}</option>`).join("");
+  const adminDe=t=>all.filter(u=>u.rol==="admin"&&!u.master&&u.turno===t);
+  const rolesPara=sel=>Object.entries(ROLES).filter(([k])=>k!=="admin"||soyMaster||sel==="admin").map(([k,v])=>`<option value="${k}" ${sel===k?"selected":""}>${v.label}</option>`).join("");
+  const puedeTocar=u=>!u.master&&(soyMaster||u.rol!=="admin");
+  const turnoSel=(id,val)=>`<select ${id} aria-label="Turno">${['<option value="">Sin turno</option>',...turnos.map(t=>`<option value="${t}" ${val===t?"selected":""}>${t}</option>`)].join("")}</select>`;
   app.innerHTML=`
-  <div class="view-head"><div><h2>Usuarios de este equipo</h2><p>UserMaster del modo local: cada equipo tiene su propia lista. Quien tenga PIN entra con su gafete; quien solo recibe material no necesita PIN.
-    <br><span class="small muted">Archivo: <span class="mono">${esc(LOCAL_EST?.usuarios?.archivo||"usuarios.json")}</span></span></p></div></div>
+  <div class="view-head"><div><h2>Usuarios</h2><p>${Store.compartida?"La lista es la misma en todos los equipos (carpeta de SharePoint).":"Lista solo de este equipo: elige la carpeta de SharePoint en Ajustes para compartirla."}
+    ${soyMaster?"Como máster das de alta a los administradores, uno por turno; ellos dan de alta al resto.":"Puedes dar de alta y de baja a materialistas, líderes y a quien recibe material. A los administradores los da de alta el máster."}
+    <br><span class="small muted">${Store.compartida?"Carpeta":"Archivo"}: <span class="mono">${esc(LOCAL_EST?.usuarios?.archivo||"usuarios.json")}</span></span></p></div></div>
+  <div class="panel" style="margin-bottom:16px"><div class="ph"><h3>Administradores por turno</h3></div><div class="pb row" style="gap:10px 24px">
+    ${turnos.map(t=>{ const a=adminDe(t); return `<div><span class="lbl">${t}</span><div>${a.length?a.map(x=>esc(x.nombre)).join(", "):'<span class="muted small">Sin administrador</span>'}${a.length>1?' <span class="pill p-warn">más de uno</span>':""}</div></div>`; }).join("")}
+    <div><span class="lbl">Máster</span><div>${esc(all.find(u=>u.master)?.nombre||"—")}</div></div></div></div>
   <div class="grid2">
     <div class="panel"><div class="ph"><h3>Dar de alta</h3></div><div class="pb"><form id="f-ul" class="stack">
       <div class="fld"><label for="ul-g">Gafete</label><input id="ul-g" required autocomplete="off" placeholder="Escanea o teclea"></div>
       <div class="fld"><label for="ul-n">Nombre</label><input id="ul-n" required></div>
       <div class="fld"><label for="ul-a">Línea</label><input id="ul-a" list="dl-areas-l" placeholder="Ej. L1, Almacén"><datalist id="dl-areas-l">${lineasCat().map(l=>`<option value="${esc(l)}">`).join("")}</datalist></div>
-      <div class="fld"><label for="ul-r">Rol</label><select id="ul-r">${roleOpts("materialista")}</select></div>
+      <div class="row"><div class="fld"><label for="ul-r">Rol</label><select id="ul-r">${rolesPara("materialista")}</select></div>
+      <div class="fld"><label for="ul-t">Turno</label>${turnoSel('id="ul-t"',"")}</div></div>
       <div class="fld"><label for="ul-p">PIN (4 a 8 números; vacío si solo recibe material)</label><input id="ul-p" type="password" inputmode="numeric" class="w-sm"></div>
       <button class="btn pri">Dar de alta</button></form></div></div>
     <div class="panel"><div class="ph"><h3>Usuarios registrados</h3>
       <div class="row"><input id="g-q" placeholder="Buscar gafete, nombre o línea" value="${esc(S.sel.qGaf||"")}" aria-label="Buscar gafete"><span class="muted small">${us.length} de ${all.length}</span></div></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Gafete</th><th>Nombre</th><th>Línea</th><th>Rol</th><th>Entra</th><th></th></tr></thead>
-      <tbody>${us.length?us.map(u=>{ const yo=u.user_id===S.uid, ultimoAdmin=u.rol==="admin"&&admins<=1;
-        return `<tr><td class="mono">${esc(u.gafete)}</td><td>${esc(u.nombre)}</td><td>${esc(u.area||"")}</td>
-        <td><select data-rol-l="${esc(u._id)}" aria-label="Rol de ${esc(u.nombre)}" ${yo?"disabled":""}>${roleOpts(u.rol)}</select></td>
+      <div class="tbl-wrap"><table><thead><tr><th>Gafete</th><th>Nombre</th><th>Rol</th><th>Turno</th><th>Entra</th><th></th></tr></thead>
+      <tbody>${us.length?us.map(u=>{ const yo=u.user_id===S.uid, ok=puedeTocar(u)&&!yo;
+        return `<tr><td class="mono">${esc(u.gafete)}</td><td>${esc(u.nombre)}${u.area?`<div class="small muted">${esc(u.area)}</div>`:""}</td>
+        <td>${u.master?'<span class="pill p-acc">Máster</span>':`<select data-rol-l="${esc(u._id)}" aria-label="Rol de ${esc(u.nombre)}" ${ok?"":"disabled"}>${rolesPara(u.rol)}</select>`}</td>
+        <td>${u.master?"":turnoSel(`data-turno-l="${esc(u._id)}" ${ok?"":"disabled"}`,u.turno||"")}</td>
         <td>${u.user_id?'<span class="pill p-ok">Con PIN</span>':'<span class="muted small">No</span>'}</td>
-        <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><button class="btn ghost" data-pin-l="${esc(u._id)}">${u.user_id?"Cambiar PIN":"Dar PIN"}</button>
-          ${yo?'<span class="muted small">Tú</span>':`<button class="btn ghost" data-baja-l="${esc(u._id)}" ${ultimoAdmin?"disabled title=\"Debe quedar al menos un administrador\"":""}>Dar de baja</button>`}</div></td></tr>`; }).join("")
+        <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${yo||ok?`<button class="btn ghost" data-pin-l="${esc(u._id)}">${u.user_id?"Cambiar PIN":"Dar PIN"}</button>`:""}
+          ${yo?'<span class="muted small">Tú</span>':ok?`<button class="btn ghost" data-baja-l="${esc(u._id)}">Dar de baja</button>`:""}</div></td></tr>`; }).join("")
         :`<tr><td colspan="6" class="empty">${all.length?"Nadie coincide con la búsqueda.":"Aún no hay usuarios."}</td></tr>`}</tbody></table></div></div>
   </div>`;
   const gq=document.getElementById("g-q");
   gq.oninput=()=>{ S.sel.qGaf=gq.value; const pos=gq.selectionStart; render(); const n=document.getElementById("g-q"); n.focus(); n.setSelectionRange(pos,pos); };
   document.getElementById("f-ul").onsubmit=async e=>{ e.preventDefault();
-    const g=ffv("ul-g"), pin=ffv("ul-p"), rol=ffv("ul-r");
-    if(userByBadge(g)) return toast("Ese gafete ya está dado de alta en este equipo.");
+    const g=ffv("ul-g"), pin=ffv("ul-p"), rol=ffv("ul-r"), turno=ffv("ul-t");
+    if(userByBadge(g)) return toast("Ese gafete ya está dado de alta.");
+    if(rol==="admin"&&!soyMaster) return toast("Solo el máster da de alta administradores.");
+    if(rol==="admin"&&!turno) return toast("Elige el turno del administrador.");
     if(pin&&!/^\d{4,8}$/.test(pin)) return toast("El PIN debe tener de 4 a 8 números.");
     if(!pin&&rol!=="receptor") return toast("Ponle un PIN para que pueda entrar (o elige el rol «Recibe material»).");
     const id=safeId(g);
-    if(await safeWrite(async()=>{ await Store.set("gafetes",id,{gafete:g,nombre:ffv("ul-n"),area:ffv("ul-a"),rol,user_id:pin?"local:"+g:null}); if(pin) await lc("fijarPin",id,pin); })){ toast("Usuario dado de alta."); e.target.reset(); }
+    if(await safeWrite(async()=>{ await Store.set("gafetes",id,{gafete:g,nombre:ffv("ul-n"),area:ffv("ul-a"),rol,turno,user_id:pin?"local:"+g:null}); if(pin) await lc("fijarPin",id,pin); })){
+      toast(rol==="admin"&&adminDe(turno).length?`Usuario dado de alta. Ojo: ${turno} ya tenía administrador.`:"Usuario dado de alta."); e.target.reset(); }
   };
   app.querySelectorAll("[data-rol-l]").forEach(s=>s.onchange=async()=>{ const u=S.gafetes[s.dataset.rolL]; if(!u) return;
-    if(u.rol==="admin"&&s.value!=="admin"&&admins<=1){ toast("Debe quedar al menos un administrador."); return render(); }
+    if(s.value==="admin"&&!u.turno){ toast("Elige primero su turno."); return render(); }
     await safeWrite(()=>Store.set("gafetes",u._id,Object.assign({},u,{rol:s.value}))); });
+  app.querySelectorAll("[data-turno-l]").forEach(s=>s.onchange=async()=>{ const u=S.gafetes[s.dataset.turnoL]; if(!u) return;
+    if(u.rol==="admin"&&!s.value){ toast("Un administrador necesita turno."); return render(); }
+    await safeWrite(()=>Store.set("gafetes",u._id,Object.assign({},u,{turno:s.value}))); });
   app.querySelectorAll("[data-baja-l]").forEach(b=>b.onclick=()=>{ const u=S.gafetes[b.dataset.bajaL]; if(!u) return;
-    confirmBox(`¿Dar de baja a ${u.nombre} (gafete ${u.gafete}) en este equipo?`,"Dar de baja",async()=>{ if(await safeWrite(()=>Store.del("gafetes",u._id))) toast("Usuario dado de baja."); }); });
+    confirmBox(`¿Dar de baja a ${u.nombre} (gafete ${u.gafete})? Ya no podrá entrar en ningún equipo.`,"Dar de baja",async()=>{ if(await safeWrite(()=>Store.del("gafetes",u._id))) toast("Usuario dado de baja."); }); });
   app.querySelectorAll("[data-pin-l]").forEach(b=>b.onclick=()=>{ const u=S.gafetes[b.dataset.pinL]; if(u) openCambiarPin(u); });
 }
 // Cambiar PIN: el propio (desde la barra) o el de otro usuario (UserMaster, solo administrador).
@@ -197,6 +214,10 @@ async function bindLocal(app){
   if(!document.body.contains(box)) return;
   box.innerHTML=`<p class="small muted" style="margin-top:0">Sin servidor, cada equipo guarda sus usuarios y sus entregas en archivos propios. El plan, el BOM y los ajustes se comparten en una carpeta de SharePoint sincronizada con OneDrive (en el Explorador: biblioteca de SharePoint → «Sincronizar» o «Agregar acceso directo a Mis archivos»).</p>
     ${checklistLocal(est)}
+    ${est.carpetaCompartida?`<div style="margin-top:10px"><div class="lbl">Equipos que comparten sus registros (este mes)</div>
+      ${est.equipos.length?`<div class="tbl-wrap"><table class="small"><thead><tr><th>Equipo</th><th class="num">Entregas</th><th>Último cambio</th></tr></thead><tbody>${est.equipos.map(q=>`<tr><td class="mono">${esc(q.equipo)}${q.esteEquipo?' <span class="muted">(este)</span>':""}</td><td class="num">${q.entregas}</td><td>${q.ultimo?new Date(q.ultimo).toLocaleString("es-MX",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—"}</td></tr>`).join("")}</tbody></table></div>`
+        :'<p class="small muted" style="margin:4px 0">Aún no llega ningún equipo. Si en otro equipo ya se capturó, revisa que tenga elegida esta misma carpeta de SharePoint y que OneDrive esté sincronizando.</p>'}
+      <p class="small muted" style="margin:4px 0 0">Si falta un equipo o su hora no avanza, en ese equipo revisa OneDrive (ícono de nube junto al reloj) y Ajustes → Captura local.</p></div>`:'<p class="note" style="margin-top:10px;border-color:var(--warn)">Sin carpeta de SharePoint, <b>los demás equipos no ven lo que se captura aquí</b> ni este equipo ve lo de ellos.</p>'}
     <div class="small muted" style="margin:6px 0">Plan en la carpeta: <b>${est.datos.plan}</b> registro${est.datos.plan===1?"":"s"} · <span class="mono">${esc(est.datos.carpeta)}</span></div>
     <div class="row" style="margin-top:10px">
       <button class="btn" id="lc-comp">${est.carpetaCompartida?"Cambiar":"Elegir"} carpeta de SharePoint</button>
