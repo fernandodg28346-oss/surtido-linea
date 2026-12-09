@@ -23,18 +23,24 @@
 <aside class="side" id="top" hidden>
   <div class="brand"><div class="brand-t"><img class="logo" src="img/logo.svg" alt="" width="34" height="34"><div class="brand-n"><h1>Surtido de Línea</h1><span class="tag" id="conn"></span></div></div></div>
   <nav class="tabs" id="tabs" aria-label="Menú"></nav>
-  <div class="who" id="who"></div>
 </aside>
+<div class="col">
+<header class="barra" id="barra" hidden><div class="who" id="who"></div></header>
 <main class="wrap" id="app"><div class="empty">Cargando…</div></main>
+</div>
 </div>
 <div id="modal-root"></div>
 
 <!-- El orden importa: arranque.js va al final porque inicia la app con todo lo anterior ya cargado. -->
+<script src="js/idioma.js"></script>
 <script src="js/almacen.js"></script>
 <script src="js/estado.js"></script>
 <script src="js/calculo.js"></script>
 <script src="js/flujo.js"></script>
 <script src="js/fijos.js"></script>
+<script src="js/baan.js"></script>
+<script src="js/rutas.js"></script>
+<script src="js/validacion.js"></script>
 <script src="js/sesion.js"></script>
 <script src="js/acceso.js"></script>
 <script src="js/avisos.js"></script>
@@ -44,11 +50,16 @@
 <script src="js/vistas/lineas.js"></script>
 <script src="js/vistas/layout.js"></script>
 <script src="js/vistas/surtido.js"></script>
+<script src="js/vistas/surtir.js"></script>
 <script src="js/vistas/metricas.js"></script>
 <script src="js/vistas/reportes.js"></script>
 <script src="js/vistas/gafetes.js"></script>
 <script src="js/vistas/ajustes.js"></script>
+<script src="js/vistas/cortos.js"></script>
+<script src="js/vistas/upl.js"></script>
+<script src="js/vistas/sql.js"></script>
 <script src="js/utilidades.js"></script>
+<script src="js/local.js"></script>
 <script src="js/arranque.js"></script>
 </body>
 </html>
