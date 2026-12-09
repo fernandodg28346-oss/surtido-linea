@@ -26,6 +26,17 @@ async function probar(nombre, url, opciones) {
 
 async function diagnosticar(win, motivo) {
   log("DIAGNÓSTICO:", motivo);
+  // En modo local no se consulta Supabase ni internet: solo se muestran los últimos eventos.
+  let local = false; try { local = require("./local")._prueba.leerConfig().modo === "local"; } catch {}
+  if (local) {
+    const texto = [`Motivo: ${motivo}`, "Modo local (sin servidor).", "", "Últimos eventos:", ...ULTIMOS.slice(-15)].join("\n");
+    const r = await dialog.showMessageBox(win, { type: "warning", title: "Surtido de Línea", message: "La aplicación no terminó de cargar",
+      detail: texto + `\n\nRegistro completo: ${REGISTRO}`, buttons: ["Copiar diagnóstico", "Abrir herramientas (F12)", "Reintentar", "Cerrar"], defaultId: 0, cancelId: 3, noLink: true });
+    if (r.response === 0) clipboard.writeText(texto);
+    if (r.response === 1) win.webContents.openDevTools({ mode: "detach" });
+    if (r.response === 2) win.reload();
+    return;
+  }
   const proxy = await session.defaultSession.resolveProxy(SUPABASE).catch(() => "?");
   const pruebas = await Promise.all([
     probar("Supabase", SUPABASE + "/auth/v1/health", { headers: { apikey: "diagnostico" } }),

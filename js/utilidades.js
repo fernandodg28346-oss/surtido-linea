@@ -96,3 +96,11 @@ function selectTurno(id){
 }
 function cambiarTurno(v){ if(v==="__actual__"){ S.sel.turnoAuto=true; aplicarTurnoActual(); } else { S.sel.turnoAuto=false; S.sel.turno=v; } render(); }
 function cambiarFecha(v){ S.sel.turnoAuto=false; S.sel.fecha=v; render(); }
+
+// Sin predicciones de escritura: los campos no muestran lo que se tecleó antes (el navegador lo sugiere si no se le
+// dice). Solo se respetan los que piden algo a propósito, como el correo y la contraseña al iniciar sesión.
+(function sinAutocompletar(){
+  const fijar=raiz=>raiz.querySelectorAll?.("input:not([autocomplete]),textarea:not([autocomplete]),form:not([autocomplete])").forEach(el=>{ el.setAttribute("autocomplete","off"); if(el.tagName!=="FORM") el.setAttribute("spellcheck","false"); });
+  fijar(document);
+  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{ if(n.nodeType===1){ if(n.matches?.("input:not([autocomplete]),textarea:not([autocomplete])")) n.setAttribute("autocomplete","off"); fijar(n); } }))).observe(document.documentElement,{childList:true,subtree:true});
+})();

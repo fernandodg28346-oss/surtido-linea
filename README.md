@@ -225,6 +225,8 @@ Arriba de cada pantalla está quién usa la app (**nombre, correo y rol**), el e
 
 Los datos se actualizan solos con la conexión en vivo de Supabase. Si esa conexión se cae (internet, el equipo se suspende, el servidor la cierra), la app **se reconecta sola** y vuelve a leer; también relee al regresar a la ventana, al volver el internet y como red de seguridad cada 5 minutos (cada 20 s mientras no hay conexión en vivo). Si alguien dejó el cursor en un campo sin escribir por más de 15 s, la pantalla se actualiza igual y el cursor vuelve a su lugar. El programa de escritorio no frena la app cuando la ventana está minimizada.
 
+Los campos de la app no muestran predicciones de escritura (lo que se tecleó antes); solo el correo y la contraseña del inicio de sesión las conservan.
+
 En **Líneas → Layout**, el **Zoom** va de 50 % (planta completa) a 300 %; cada equipo recuerda el último.
 
 ## Modo local (sin servidor, solo escritorio)
@@ -238,6 +240,7 @@ Para equipos sin servidor: el programa de escritorio puede guardar todo en **arc
 - **Lo que se ve en todos los equipos:** cada equipo escribe solo su registro y lo copia a SharePoint; al leer se juntan los de todos y, si dos equipos cambiaron lo mismo (p. ej. un paro que se abrió en uno y se reanudó en otro), gana el cambio más reciente. Lo capturado antes de elegir la carpeta de SharePoint, o mientras no estaba disponible, se copia al abrir la app y cada minuto. **Ajustes → Captura local** muestra qué equipos ya comparten sus registros, cuántas entregas tienen y su último cambio; la barra avisa «sin SharePoint» si el equipo no tiene la carpeta.
 - **Deshacer un surtido:** en Surtido, tocar un surtido confirmado (verde) lo deshace y vuelve a quedar pendiente; lo puede hacer quien lo surtió, un líder de línea o un administrador. En modo local funciona aunque se haya confirmado en otro equipo (se deja una marca de borrado en el registro propio).
 - **Copiar plan, BOM y ajustes a la carpeta** (Ajustes, estando con servidor) pasa lo que hay en Supabase a los archivos para arrancar el modo local con los mismos datos.
+- En modo local la app **no consulta Supabase**: no crea la conexión y las librerías vienen dentro del paquete (si se queda en «Cargando…», el diagnóstico tampoco prueba Supabase). Solo usa internet lo que use OneDrive para sincronizar la carpeta, y BAAN sigue por SQL Server dentro de la red.
 - En modo local no hay avisos del servidor ni solicitudes de acceso por correo. **Volver a usar el servidor** regresa a Supabase; lo capturado en archivos se queda en la carpeta.
 
 ## Datos guardados
@@ -317,7 +320,7 @@ npm run construir
 
 Queda en `escritorio/dist/`: la carpeta `Surtido de Linea` (abrir `Surtido de Linea.exe`) y `SurtidoDeLinea-<versión>.zip` para distribuir. Sube `version` en `escritorio/package.json` en cada entrega. Si a los 20 s la app sigue en «Cargando…», muestra un diagnóstico (Supabase, internet, proxy y últimos errores) y deja un registro en `%APPDATA%\Surtido de Linea\registro.txt`; F12 abre las herramientas de desarrollo.
 
-**Conexión a SQL Server (solo escritorio):** en **Ajustes → Conexión a SQL Server** se configura, en cada equipo, el servidor, la base, las credenciales (el usuario de Windows de quien usa el programa, o usuario y contraseña de SQL, guardada cifrada con el cifrado de Windows) y los nombres de la tabla del BOM, el procedimiento de inventario y la tabla de WO de BAAN (por servidor vinculado). **Probar** corre cada consulta con 5 filas y muestra las columnas. Las consultas son de solo lectura, están fijas en `escritorio/sql.js` y se ejecutan con PowerShell 5.1 y `System.Data.SqlClient` (ya vienen en Windows). La configuración se guarda en `%APPDATA%\Surtido de Linea\sql.json`; los valores iniciales de la empresa van en `escritorio/sql-predeterminado.json`, un archivo local que no se sube al repositorio porque es público.
+**Conexión a SQL Server (solo escritorio):** en **Ajustes → Conexión a SQL Server** se configura, en cada equipo, el servidor, la base, las credenciales (el usuario de Windows de quien usa el programa, o usuario y contraseña de SQL, guardada cifrada con el cifrado de Windows) y los nombres de la tabla del BOM, el procedimiento de inventario y la tabla de WO de BAAN (por servidor vinculado). **Probar** corre cada consulta con 5 filas y muestra las columnas; las pruebas no muestran a dónde se conecta (servidor, base, usuario): la de conexión solo dice si conectó y en los errores esos nombres se tapan con •••. Las consultas son de solo lectura, están fijas en `escritorio/sql.js` y se ejecutan con PowerShell 5.1 y `System.Data.SqlClient` (ya vienen en Windows). La configuración se guarda en `%APPDATA%\Surtido de Linea\sql.json`; los valores iniciales de la empresa van en `escritorio/sql-predeterminado.json`, un archivo local que no se sube al repositorio porque es público.
 
 **Datos de BAAN (escritorio):** con la conexión configurada, el programa de escritorio trae datos de solo lectura y los guarda en `sl_baan`, así la web y los demás equipos también los ven:
 

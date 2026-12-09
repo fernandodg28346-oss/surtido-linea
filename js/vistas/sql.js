@@ -5,21 +5,26 @@ const SQLX={cfg:null, cargando:false, res:{}, corriendo:""};
 const hayEscritorio=()=>!!window.slEscritorio?.sql;
 async function cargarCfgSql(){ if(SQLX.cargando||SQLX.cfg) return; SQLX.cargando=true;
   try{ SQLX.cfg=await window.slEscritorio.sql.config(); }catch(e){ SQLX.cfg={error:e.message}; } SQLX.cargando=false; if(S.view==="ajustes") render(); }
+// Las pruebas no muestran a dónde se conecta (servidor, base, servidor vinculado, usuario): se tapan en los errores.
+function sinDonde(t){ const c=SQLX.cfg||{}; let s=String(t||"");
+  [c.servidor,c.base,c.linked,c.usuario].filter(x=>x&&String(x).length>2).forEach(x=>{ s=s.split(String(x)).join("•••"); });
+  return s.replace(/[A-Za-z0-9_.-]+\\[A-Za-z0-9_.$-]+/g,"•••").replace(/(user|usuario)\s+'[^']*'/gi,"$1 '•••'"); }
 function sqlPanel(){
   if(!hayEscritorio()) return "";
   if(!SQLX.cfg){ cargarCfgSql(); return `<div class="panel" style="margin-top:16px"><div class="ph"><h3>Conexión a SQL Server</h3></div><div class="pb muted">Cargando…</div></div>`; }
   const c=SQLX.cfg, inp=(id,l,v,extra="")=>`<div class="fld" style="flex:1;min-width:220px"><label for="${id}">${l}</label><input id="${id}" value="${esc(v||"")}" autocomplete="off" ${extra}></div>`;
   const prueba=(k,titulo,campo)=>{ const r=SQLX.res[k];
     return `<div class="sql-prueba"><div class="row"><b>${titulo}</b>${campo||""}<button class="btn" data-sql-probar="${k}" ${SQLX.corriendo?"disabled":""}>${SQLX.corriendo===k?"Consultando…":"Probar"}</button>
-      ${r?`<span class="pill ${r.ok?"p-ok":"p-bad"}">${r.ok?`OK · ${(r.filas||[]).length} fila${(r.filas||[]).length===1?"":"s"}${r.hayMas?" (hay más)":""} · ${fmtN((r.ms||0)/1000,1)} s`:"Error"}</span>${r.usuario?`<span class="small muted">como ${esc(r.usuario)}</span>`:""}
+      ${r?`<span class="pill ${r.ok?"p-ok":"p-bad"}">${r.ok?`OK · ${(r.filas||[]).length} fila${(r.filas||[]).length===1?"":"s"}${r.hayMas?" (hay más)":""} · ${fmtN((r.ms||0)/1000,1)} s`:"Error"}</span>
         <button class="btn ghost" data-sql-copiar="${k}">Copiar resultado</button>`:""}</div>
-      ${r&&!r.ok?`<div class="err" style="margin-top:6px">${esc(r.error||"")}${r.tipo?` <span class="muted">(${esc(r.tipo)})</span>`:""}</div>${r.detalle?`<pre class="sql-pre">${esc(r.detalle)}</pre>`:""}`:""}
-      ${r&&r.ok&&r.columnas?`<div class="tbl-wrap sql-tabla"><table><thead><tr>${r.columnas.map(x=>`<th>${esc(x)}</th>`).join("")}</tr></thead>
+      ${r&&!r.ok?`<div class="err" style="margin-top:6px">${esc(sinDonde(r.error||""))}${r.tipo?` <span class="muted">(${esc(r.tipo)})</span>`:""}</div>${r.detalle?`<pre class="sql-pre">${esc(sinDonde(r.detalle))}</pre>`:""}`:""}
+      ${r&&r.ok&&k==="conexion"?'<div class="small muted" style="margin-top:6px">Conexión correcta.</div>':""}
+      ${r&&r.ok&&r.columnas&&k!=="conexion"?`<div class="tbl-wrap sql-tabla"><table><thead><tr>${r.columnas.map(x=>`<th>${esc(x)}</th>`).join("")}</tr></thead>
         <tbody>${(r.filas||[]).map(f=>`<tr>${f.map(v=>`<td class="mono small">${v==null?'<span class="muted">NULL</span>':esc(v)}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${r.columnas.length}" class="empty">Sin filas.</td></tr>`}</tbody></table></div>`:""}
-      ${r?.consulta?`<div class="small muted mono" style="margin-top:4px">${esc(r.consulta)}</div>`:""}</div>`; };
-  return `<div class="panel" style="margin-top:16px"><div class="ph"><div><h3>Conexión a SQL Server</h3><span class="muted small">Solo lectura. Se guarda en este equipo; las consultas usan tu sesión de Windows o un usuario de SQL.</span></div></div>
+</div>`; };
+  return `<div class="panel" style="margin-top:16px"><div class="ph"><div><h3>Conexión a SQL Server</h3><span class="muted small">Solo lectura. Se guarda en este equipo.</span></div></div>
     <div class="pb"><form id="f-sql" class="stack">
-      <div class="row">${inp("sq-srv","Servidor",c.servidor,'placeholder="servidor o servidor\\instancia" required')}${inp("sq-db","Base",c.base)}</div>
+      <div class="row">${inp("sq-srv","Servidor",c.servidor,'required')}${inp("sq-db","Base",c.base)}</div>
       <div class="row"><div class="fld"><label for="sq-auth">Credenciales</label><select id="sq-auth"><option value="windows" ${c.auth!=="sql"?"selected":""}>Mi usuario de Windows</option><option value="sql" ${c.auth==="sql"?"selected":""}>Usuario y contraseña de SQL</option></select></div>
         <div class="fld" id="sq-u-w" ${c.auth==="sql"?"":"hidden"}><label for="sq-u">Usuario</label><input id="sq-u" value="${esc(c.usuario||"")}" autocomplete="off"></div>
         <div class="fld" id="sq-p-w" ${c.auth==="sql"?"":"hidden"}><label for="sq-p">Contraseña</label><input id="sq-p" type="password" autocomplete="new-password" placeholder="${c.tienePassword?"(guardada)":""}"></div></div>
@@ -29,9 +34,9 @@ function sqlPanel(){
       <div class="row" style="justify-content:flex-end"><button class="btn pri">Guardar conexión</button></div></form></div>
     <div class="pb" style="border-top:1px solid var(--line)">
       ${prueba("conexion","Conexión","")}
-      ${prueba("bom","BOM",`<input id="sq-tla" placeholder="Ensamble (TLA)" value="${esc(S.sel.sqlTla||"")}" style="width:240px">`)}
+      ${prueba("bom","BOM",`<input id="sq-tla" autocomplete="off" placeholder="Ensamble (TLA)" value="${esc(S.sel.sqlTla||"")}" style="width:240px">`)}
       ${prueba("inventario","Inventario","")}
-      ${prueba("wo","WO (BAAN)",`<input id="sq-wo-n" placeholder="WO (opcional)" value="${esc(S.sel.sqlWo||"")}" style="width:160px;text-transform:uppercase">`)}
+      ${prueba("wo","WO (BAAN)",`<input id="sq-wo-n" autocomplete="off" placeholder="WO (opcional)" value="${esc(S.sel.sqlWo||"")}" style="width:160px;text-transform:uppercase">`)}
       <p class="small muted" style="margin:0">Cada prueba trae solo 5 filas. «Copiar resultado» copia las columnas y la muestra para compartirlas.</p>
       <div class="row" style="margin-top:10px;align-items:center"><label class="small"><input type="checkbox" id="sq-auto" ${baanAutoActivo()?"checked":""}> Actualizar WO e inventario de BAAN automáticamente en <b>este equipo</b> cada</label>
         <input type="number" id="sq-auto-min" min="5" max="720" step="5" value="${baanAutoMin()}" class="w-xs" aria-label="Minutos entre actualizaciones"> <span class="small">min</span>
@@ -59,7 +64,7 @@ function bindSql(app){
     try{ SQLX.res[k]=await window.slEscritorio.sql.probar(k,{tla,wo,max:5}); }catch(e){ SQLX.res[k]={ok:false,error:e.message}; }
     SQLX.corriendo=""; render(); });
   app.querySelectorAll("[data-sql-copiar]").forEach(b=>b.onclick=async()=>{ const r=SQLX.res[b.dataset.sqlCopiar]; if(!r) return;
-    const txt=r.ok?[r.columnas.join("\t"),...(r.filas||[]).map(f=>f.map(v=>v==null?"NULL":v).join("\t"))].join("\n"):`ERROR: ${r.error}\n${r.detalle||""}`;
+    const txt=r.ok?(b.dataset.sqlCopiar==="conexion"?"Conexión correcta.":[r.columnas.join("\t"),...(r.filas||[]).map(f=>f.map(v=>v==null?"NULL":v).join("\t"))].join("\n")):sinDonde(`ERROR: ${r.error}\n${r.detalle||""}`);
     try{ await navigator.clipboard.writeText(txt); toast("Resultado copiado."); }catch(e){ toast("No se pudo copiar."); } });
 }
 
