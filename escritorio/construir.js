@@ -9,7 +9,8 @@ const { packager } = require("@electron/packager");
 const AQUI = __dirname, RAIZ = path.join(AQUI, ".."), BUILD = path.join(AQUI, "build"), DIST = path.join(AQUI, "dist");
 const { version } = require("./package.json");
 const ELECTRON = "33.4.11";
-const NOMBRE = "Surtido de Linea"; // sin acento: el nombre va en el User-Agent y Supabase rechaza caracteres fuera de ASCII
+const NOMBRE = "Surtido de Linea";
+const EDITOR = "controldeproduccion-devteam"; // aparece como editor en las propiedades del .exe y en «Agregar o quitar programas» // sin acento: el nombre va en el User-Agent y Supabase rechaza caracteres fuera de ASCII
 
 const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
 
@@ -45,8 +46,8 @@ const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
   fs.rmSync(DIST, { recursive: true, force: true });
   const [salida] = await packager({
     dir: BUILD, out: DIST, name: NOMBRE, platform: "win32", arch: "x64", electronVersion: ELECTRON, asar: true, overwrite: true,
-    icon: path.join(AQUI, "icono.ico"), appVersion: version, appCopyright: NOMBRE,
-    win32metadata: { CompanyName: NOMBRE, FileDescription: NOMBRE, ProductName: NOMBRE, OriginalFilename: NOMBRE + ".exe" },
+    icon: path.join(AQUI, "icono.ico"), appVersion: version, appCopyright: EDITOR,
+    win32metadata: { CompanyName: EDITOR, FileDescription: NOMBRE, ProductName: NOMBRE, OriginalFilename: NOMBRE + ".exe" },
   });
   const carpeta = path.join(DIST, NOMBRE);
   fs.renameSync(salida, carpeta);
@@ -58,4 +59,11 @@ const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
     else execFileSync("zip", ["-qry9", zip, NOMBRE], { cwd: DIST });
     console.log("Listo:", zip);
   } catch (e) { console.log("Listo:", carpeta, "(no se pudo crear el .zip: " + e.message + ")"); }
+  // 6. Instalador (si el equipo tiene NSIS: en Windows https://nsis.sourceforge.io, en Linux «apt install nsis»).
+  const makensis = [process.env.MAKENSIS, "C:\\Program Files (x86)\\NSIS\\makensis.exe", "C:\\Program Files\\NSIS\\makensis.exe"].find((p) => p && fs.existsSync(p)) || "makensis";
+  const instalador = path.join(DIST, `Instalar-SurtidoDeLinea-${version}.exe`);
+  try {
+    execFileSync(makensis, ["-V2", `-DVERSION=${version}`, `-DCARPETA=${carpeta}`, `-DSALIDA=${instalador}`, `-DICONO=${path.join(AQUI, "icono.ico")}`, path.join(AQUI, "instalador.nsi")], { stdio: "inherit" });
+    console.log("Instalador:", instalador);
+  } catch (e) { console.log("No se creó el instalador (¿falta NSIS?):", e.message); }
 })().catch((e) => { console.error(e.message || e); process.exit(1); });
