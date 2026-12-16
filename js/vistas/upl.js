@@ -20,7 +20,7 @@ async function cargarUpl(){
   UPL.cargando=true; UPL.error=""; if(S.view==="upl") render();
   try{ const r=await sql.upl({todos:UPL.todos});
     if(!r.ok) UPL.error=r.error;
-    else{ UPL.datos=r.filas.map(f=>({upl:String(f.UPL_ID??"").trim(),linea:String(f.LINEA??"").trim(),item:String(f.ITEM??"").trim(),
+    else{ UPL.datos=r.filas.map(f=>({upl:String(f.UPL_ID??"").trim(),linea:String(f.LINEA??"").trim(),item:String(f.ITEM??"").trim(),usuario:String(f.USUARIO??"").trim(),
         act:String(f.LAST_UPDATE_DATE??"").replace("T"," ").slice(0,16),min:Number(f.AGING_MINUTOS)||0,codigo:Number(f.STATUS),estatus:estatusUpl(f.STATUS),
         de:String(f.WH_FROM??"").trim(),a:String(f.WH_TO??"").trim(),req:Number(f.QTY_REQUERIDA)||0,sur:Number(f.QTY_SURTIDA)||0})).map(x=>Object.assign(x,{pend:Math.max(0,x.req-x.sur)})); UPL.hayMas=!!r.hayMas; }
   }catch(e){ UPL.error=e.message||String(e); }
@@ -39,7 +39,7 @@ function viewUpl(app){
   const selDe=whDe.filter(w=>!noDe.includes(w)), selA=whA.filter(w=>!noA.includes(w));
   const lineas=[...new Set(todos.map(x=>x.linea).filter(Boolean))].sort(ordenNum);
   const q=f.q.trim().toUpperCase();
-  const vis=todos.filter(x=>sel.includes(x.estatus)&&(!x.de||selDe.includes(x.de))&&(!x.a||selA.includes(x.a))&&(!q||x.upl.toUpperCase().includes(q)||x.item.toUpperCase().includes(q)))
+  const vis=todos.filter(x=>sel.includes(x.estatus)&&(!x.de||selDe.includes(x.de))&&(!x.a||selA.includes(x.a))&&(!q||x.upl.toUpperCase().includes(q)||x.item.toUpperCase().includes(q)||x.usuario.toUpperCase().includes(q)))
     .map(x=>Object.assign(x,{color:colorUpl(x.min,sem)})).sort((a,b)=>b.min-a.min);
   const cuenta=k=>vis.filter(x=>x.color===k).length, viejo=vis[0];
   const grupo=(clave,orden)=>{ const g={}; vis.forEach(x=>{ const k=clave(x); const o=g[k]=g[k]||{label:k,verde:0,amarillo:0,rojo:0}; o[x.color]++; }); return Object.values(g).sort(orden); };
@@ -53,13 +53,14 @@ function viewUpl(app){
   <div class="view-head"><div><h2>UPL monitor</h2><p>UPL de BAAN con su antigüedad desde la última actualización. Semáforo: <b>verde</b> menos de ${fmtN(sem.amarillo)} h, <b>amarillo</b> de ${fmtN(sem.amarillo)} a ${fmtN(sem.rojo)} h, <b>rojo</b> ${fmtN(sem.rojo)} h o más.</p></div>
     <div class="row upl-timer"><label class="small" for="upl-int">Actualizar cada</label><select id="upl-int">${UPL_INTERVALOS.map(m=>`<option value="${m}" ${m===intervalo?"selected":""}>${m?m+" min":"Apagado"}</option>`).join("")}</select>
       <span class="small muted" id="upl-cuenta">${UPL.cargando?"Consultando BAAN…":intervalo&&UPL.ultimo?"Próxima en "+mmss(falta):""}</span>
+      <button class="btn" id="upl-xls" ${vis.length?"":"disabled"}>Descargar Excel</button>
       <button class="btn pri" id="upl-ya" ${UPL.cargando?"disabled":""}>${UPL.cargando?"Consultando…":"Actualizar ahora"}</button></div></div>
   <div class="filters">
     <div class="fld" style="flex:1 1 100%"><label>Estatus</label><div class="upl-chips">${estatusHay.map(e=>`<label class="upl-chip ${sel.includes(e)?"on":""}"><input type="checkbox" data-upl-est="${esc(e)}" ${sel.includes(e)?"checked":""}> ${esc(e)} <b>${todos.filter(x=>x.estatus===e).length}</b></label>`).join("")||'<span class="muted small">—</span>'}
       ${estatusHay.length?`<button class="btn ghost" id="upl-est-todos">Todos</button><button class="btn ghost" id="upl-est-ninguno">Ninguno</button>`:""}</div></div>
     ${dropUpl("WH inicial (origen)","de",whDe,selDe,w=>todos.filter(x=>x.de===w).length)}
     ${dropUpl("WH destino","a",whA,selA,w=>todos.filter(x=>x.a===w).length)}
-    <div class="fld"><label for="upl-q">Buscar UPL o item</label><input id="upl-q" value="${esc(f.q)}" autocomplete="off"></div>
+    <div class="fld"><label for="upl-q">Buscar UPL, item o usuario</label><input id="upl-q" value="${esc(f.q)}" autocomplete="off"></div>
     <div class="fld"><label>Semáforo (horas)</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input type="number" min="0" step="0.5" id="upl-am" value="${sem.amarillo}" class="w-xs" title="Amarillo desde"><input type="number" min="0" step="0.5" id="upl-ro" value="${sem.rojo}" class="w-xs" title="Rojo desde"></div></div>
     <label class="small" style="align-self:flex-end"><input type="checkbox" id="upl-todos" ${UPL.todos?"checked":""}> Incluir completados y cancelados</label>
     <span class="muted small" style="margin-left:auto;align-self:flex-end">${UPL.ultimo?"Consultado "+fmtT(new Date(UPL.ultimo)):""}</span>
@@ -81,12 +82,16 @@ function viewUpl(app){
     <div><h4>Por antigüedad</h4>${barChart(porEdad.filter(x=>x.verde+x.amarillo+x.rojo),{titulo:"UPL por antigüedad",series:SEM_SERIES,vacio:"Sin UPL con estos filtros.",alto:200})}</div>
   </div>`,'style="margin-bottom:16px"',true)}
   ${plegable("upl-lista","","<h3>UPL</h3>",`<span class="muted small">${fmtN(vis.length)} · más antiguos primero · ${fmtN(vis.reduce((n,x)=>n+x.pend,0))} pzs pendientes</span>${cuenta("rojo")?`<span class="pill p-bad">${cuenta("rojo")} atrasados</span>`:""}`,`<div class="tbl-wrap"><table>
-    <thead><tr><th></th><th>UPL</th><th>Línea</th><th>Item</th><th>Estatus</th><th>De</th><th>A</th><th class="num">Requerida</th><th class="num">Surtida</th><th class="num">Pendiente</th><th>Última actualización</th><th class="num">Antigüedad</th></tr></thead>
-    <tbody>${vis.slice(0,500).map(x=>`<tr><td>${dot(x.color)}</td><td class="mono">${esc(x.upl)}</td><td>${esc(x.linea)}</td><td class="mono">${esc(x.item)}</td><td>${esc(x.estatus)}</td><td class="mono">${esc(x.de)}</td><td class="mono">${esc(x.a)}</td><td class="num">${fmtN(x.req)}</td><td class="num">${fmtN(x.sur)}</td><td class="num" ${x.pend?'style="font-weight:700"':""}>${fmtN(x.pend)}</td><td class="mono small">${esc(x.act)}</td><td class="num" style="white-space:nowrap">${agingTxt(x.min)}</td></tr>`).join("")||`<tr><td colspan="12" class="empty">Sin UPL con estos filtros.</td></tr>`}</tbody></table></div>
+    <thead><tr><th></th><th>UPL</th><th>Línea</th><th>Item</th><th>Usuario</th><th>Estatus</th><th>De</th><th>A</th><th class="num">Requerida</th><th class="num">Surtida</th><th class="num">Pendiente</th><th>Última actualización</th><th class="num">Antigüedad</th></tr></thead>
+    <tbody>${vis.slice(0,500).map(x=>`<tr><td>${dot(x.color)}</td><td class="mono">${esc(x.upl)}</td><td>${esc(x.linea)}</td><td class="mono">${esc(x.item)}</td><td class="mono">${esc(x.usuario)}</td><td>${esc(x.estatus)}</td><td class="mono">${esc(x.de)}</td><td class="mono">${esc(x.a)}</td><td class="num">${fmtN(x.req)}</td><td class="num">${fmtN(x.sur)}</td><td class="num" ${x.pend?'style="font-weight:700"':""}>${fmtN(x.pend)}</td><td class="mono small">${esc(x.act)}</td><td class="num" style="white-space:nowrap">${agingTxt(x.min)}</td></tr>`).join("")||`<tr><td colspan="13" class="empty">Sin UPL con estos filtros.</td></tr>`}</tbody></table></div>
     ${vis.length>500?`<p class="small muted" style="margin:8px 16px">Se muestran 500 de ${fmtN(vis.length)}; usa los filtros para acotar.</p>`:""}`,"",true)}`}`;
   bindPlegables(app);
   const on=(id,ev,fn)=>{ const el=document.getElementById(id); if(el) el[ev]=fn; };
   on("upl-ya","onclick",()=>cargarUpl());
+  // Excel con todos los UPL que pasan los filtros (no solo los 500 de la tabla).
+  on("upl-xls","onclick",()=>{ const sm={verde:"En tiempo",amarillo:"Atención",rojo:"Atrasado"};
+    downloadXlsx("upl_"+today()+".xlsx",[["UPL","Línea","Item","Usuario","Estatus","De","A","Requerida","Surtida","Pendiente","Última actualización","Antigüedad (min)","Antigüedad","Semáforo"],
+      ...vis.map(x=>[x.upl,x.linea,x.item,x.usuario,x.estatus,x.de,x.a,x.req,x.sur,x.pend,x.act,x.min,agingTxt(x.min),sm[x.color]])]); });
   on("upl-int","onchange",e=>{ uplGuardar("sl_upl_intervalo",Number(e.target.value)); render(); });
   app.querySelectorAll("[data-upl-est]").forEach(c=>c.onchange=()=>{ uplGuardar("sl_upl_estatus",[...app.querySelectorAll("[data-upl-est]")].filter(x=>x.checked).map(x=>x.dataset.uplEst)); render(); });
   on("upl-est-todos","onclick",()=>{ uplGuardar("sl_upl_estatus",estatusHay); render(); });

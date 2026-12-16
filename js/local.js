@@ -81,7 +81,8 @@ function renderLocalInicio(app,est){
     <p class="muted">Sin servidor, este equipo guarda sus usuarios y sus entregas en archivos propios. El plan se comparte con una carpeta de SharePoint sincronizada con OneDrive (opcional).</p>
     ${checklistLocal(est)}
     <div class="row" style="margin:10px 0 14px"><button type="button" class="btn" id="lc-comp">${est.carpetaCompartida?"Cambiar":"Elegir"} carpeta de SharePoint</button><button type="button" class="btn ghost" id="lc-dir">Cambiar carpeta del equipo</button></div>
-    <h3 style="margin:0 0 4px">Usuario máster</h3><p class="small muted" style="margin:0 0 8px">Si otro equipo ya está preparado, elige primero la carpeta de SharePoint: se usan los mismos usuarios y no hace falta crear otro.</p>
+    <h3 style="margin:0 0 4px">Usuario máster</h3><p class="small muted" style="margin:0 0 8px">¿Otro equipo ya está preparado? No hace falta volver a dar de alta a nadie: elige la misma carpeta de SharePoint (se usan los mismos usuarios) o trae el archivo de usuarios que se guardó en ese equipo (Usuarios → Guardar usuarios en archivo).</p>
+    <div class="row" style="margin:0 0 12px"><button type="button" class="btn" id="lc-imp">Traer usuarios de otro equipo (archivo)</button></div>
     <form id="f-lc" class="stack">
       <div class="row"><div class="fld"><label for="lc-g">Gafete</label><input id="lc-g" required autocomplete="off" class="w-sm"></div>
       <div class="fld" style="flex:1"><label for="lc-n">Nombre</label><input id="lc-n" required></div></div>
@@ -92,6 +93,11 @@ function renderLocalInicio(app,est){
   bindServidor();
   document.getElementById("lc-comp").onclick=async()=>{ const d=await lc("elegirCarpeta","Carpeta de SharePoint sincronizada con OneDrive"); if(d){ await lc("guardarConfig",{carpetaCompartida:d}); bootLocal(app); } };
   document.getElementById("lc-dir").onclick=async()=>{ const d=await lc("elegirCarpeta","Carpeta de este equipo"); if(d){ await lc("guardarConfig",{carpetaLocal:d}); bootLocal(app); } };
+  document.getElementById("lc-imp").onclick=async()=>{ const err=document.getElementById("lc-err"); err.textContent="";
+    try{ const r=await lc("importarUsuarios"); if(!r) return;
+      if(!r.nuevos&&!r.conPin) return err.textContent="El archivo no trae usuarios nuevos.";
+      toast(`Se trajeron ${r.nuevos} usuario${r.nuevos===1?"":"s"}. Ya pueden entrar con su gafete y su PIN.`); bootLocal(app);
+    }catch(x){ err.textContent=x.message; } };
   document.getElementById("f-lc").onsubmit=async e=>{ e.preventDefault(); const err=document.getElementById("lc-err"); err.textContent="";
     const g=ffv("lc-g"), pin=ffv("lc-p");
     if(pin!==ffv("lc-p2")) return err.textContent="Los dos PIN no coinciden.";
@@ -112,12 +118,16 @@ function renderLocalLogin(app,us,est){
       <div class="fld"><label for="ll-p">PIN</label><input id="ll-p" type="password" inputmode="numeric" required></div>
       <button class="btn pri">Entrar</button></form>
     <div class="err" id="ll-err"></div>
-    <p class="small muted">Modo local: sin servidor. Si no tienes PIN en este equipo, pide al administrador que te dé de alta en <b>Usuarios</b>.</p>${botonServidor()}`);
+    <p class="small muted">Modo local: sin servidor. Si ya te dieron de alta en otro equipo, entra con el mismo gafete y PIN${est.carpetaCompartida?"":" (este equipo necesita la carpeta de SharePoint o el archivo de usuarios del otro equipo)"}. Si no, pide al administrador que te dé de alta en <b>Usuarios</b>.</p>${botonServidor()}`);
   bindServidor();
   document.getElementById("ll-g").focus();
   document.getElementById("f-ll").onsubmit=async e=>{ e.preventDefault(); const err=document.getElementById("ll-err"); err.textContent="";
-    const g=ffv("ll-g"), u=Object.values(us).find(x=>String(x.gafete)===g);
-    if(!u||!u.user_id) return err.textContent="Ese gafete no tiene acceso en este equipo.";
+    const g=ffv("ll-g");
+    // Se vuelve a leer la lista: si lo dieron de alta en otro equipo, OneDrive pudo traerlo después de abrir esta pantalla.
+    try{ us=await lc("listar","gafetes",{}); }catch(x){}
+    const u=Object.values(us).find(x=>String(x.gafete)===g);
+    if(!u) return err.textContent=est.carpetaCompartida?"Ese gafete no está dado de alta. Si lo dieron de alta en otro equipo hace un momento, espera a que OneDrive termine de sincronizar e intenta de nuevo.":"Ese gafete no está dado de alta en este equipo. Este equipo no comparte usuarios: el administrador puede elegir la carpeta de SharePoint en Ajustes o traer el archivo de usuarios del otro equipo (Usuarios → Traer usuarios).";
+    if(!u.user_id) return err.textContent="Ese gafete está dado de alta sin PIN (solo recibe material). Pide al administrador que te dé un PIN.";
     if(!await lc("verificarPin",u._id||safeId(g),ffv("ll-p")).catch(()=>false)) return err.textContent="PIN incorrecto.";
     try{ localStorage.setItem("sl_local_uid",u.user_id); }catch(x){}
     location.reload(); };
@@ -137,7 +147,8 @@ function viewUsuariosLocal(app){
   app.innerHTML=`
   <div class="view-head"><div><h2>Usuarios</h2><p>${Store.compartida?"La lista es la misma en todos los equipos (carpeta de SharePoint).":"Lista solo de este equipo: elige la carpeta de SharePoint en Ajustes para compartirla."}
     ${soyMaster?"Como máster das de alta a los administradores, uno por turno; ellos dan de alta al resto.":"Puedes dar de alta y de baja a materialistas, líderes y a quien recibe material. A los administradores los da de alta el máster."}
-    <br><span class="small muted">${Store.compartida?"Carpeta":"Archivo"}: <span class="mono">${esc(LOCAL_EST?.usuarios?.archivo||"usuarios.json")}</span></span></p></div></div>
+    <br><span class="small muted">${Store.compartida?"Carpeta":"Archivo"}: <span class="mono">${esc(LOCAL_EST?.usuarios?.archivo||"usuarios.json")}</span></span></p></div>
+    <div class="row"><button class="btn ghost" id="ul-exp" title="Para llevar los usuarios a un equipo sin la carpeta de SharePoint">Guardar usuarios en archivo</button><button class="btn ghost" id="ul-imp" title="Agrega los usuarios de otro equipo con su mismo gafete y PIN">Traer usuarios</button></div></div>
   <div class="panel" style="margin-bottom:16px"><div class="ph"><h3>Administradores por turno</h3></div><div class="pb row" style="gap:10px 24px">
     ${turnos.map(t=>{ const a=adminDe(t); return `<div><span class="lbl">${t}</span><div>${a.length?a.map(x=>esc(x.nombre)).join(", "):'<span class="muted small">Sin administrador</span>'}${a.length>1?' <span class="pill p-warn">más de uno</span>':""}</div></div>`; }).join("")}
     <div><span class="lbl">Máster</span><div>${esc(all.find(u=>u.master)?.nombre||"—")}</div></div></div></div>
@@ -162,6 +173,9 @@ function viewUsuariosLocal(app){
           ${yo?'<span class="muted small">Tú</span>':ok?`<button class="btn ghost" data-baja-l="${esc(u._id)}">Dar de baja</button>`:""}</div></td></tr>`; }).join("")
         :`<tr><td colspan="6" class="empty">${all.length?"Nadie coincide con la búsqueda.":"Aún no hay usuarios."}</td></tr>`}</tbody></table></div></div>
   </div>`;
+  document.getElementById("ul-exp").onclick=async()=>{ try{ const r=await lc("exportarUsuarios"); if(r) toast(`Se guardaron ${r.total} usuarios. Llévalo al otro equipo y ahí usa «Traer usuarios».`); }catch(x){ toast(x.message); } };
+  document.getElementById("ul-imp").onclick=async()=>{ try{ const r=await lc("importarUsuarios"); if(!r) return;
+    toast(r.nuevos||r.conPin?`Listo: ${r.nuevos} usuario${r.nuevos===1?"":"s"} nuevo${r.nuevos===1?"":"s"}${r.conPin?`, ${r.conPin} con PIN actualizado`:""}. Entran con su mismo gafete y PIN.`:"El archivo no trae usuarios nuevos."); }catch(x){ toast(x.message); } };
   const gq=document.getElementById("g-q");
   gq.oninput=()=>{ S.sel.qGaf=gq.value; const pos=gq.selectionStart; render(); const n=document.getElementById("g-q"); n.focus(); n.setSelectionRange(pos,pos); };
   document.getElementById("f-ul").onsubmit=async e=>{ e.preventDefault();

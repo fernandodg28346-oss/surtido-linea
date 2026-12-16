@@ -135,7 +135,7 @@ const EN={
 "Todos los materiales se cubren con el banco de línea":"All materials are covered by the line bank","Sin materiales":"No materials","fuera del banco de línea":"outside the line bank",
 "De banco almacén local":"From local warehouse bank","De almacén externo":"From external warehouse","De otros almacenes":"From other warehouses","en orden de arranque":"in start order",
 // UPL
-"Buscar UPL o item":"Search UPL or item","Incluir completados y cancelados":"Include completed and cancelled","Más antiguo":"Oldest","Antigüedad":"Age","Por estatus":"By status",
+"Buscar UPL o item":"Search UPL or item","Buscar UPL, item o usuario":"Search UPL, item or user","Guardar usuarios en archivo":"Save users to file","Traer usuarios":"Bring users","Traer usuarios de otro equipo (archivo)":"Bring users from another computer (file)","Incluir completados y cancelados":"Include completed and cancelled","Más antiguo":"Oldest","Antigüedad":"Age","Por estatus":"By status",
 "Por antigüedad":"By age","Por línea":"By line","Semáforo (horas)":"Traffic light (hours)","Actualizar cada":"Update every","Actualización automática cada":"Automatic update every",
 "El monitor de UPL consulta BAAN y solo funciona en la versión de escritorio":"The UPL monitor queries BAAN and only works in the desktop version","Solo desde la versión de escritorio":"Desktop version only",
 // Métricas

@@ -316,6 +316,34 @@ function fijarPin(id, pin) {
   escribirUsuario(id, Object.assign({}, u[id], { pinSal: sal, pinHash: hashPin(pin, sal) })); return true;
 }
 
+// ---------- pasar usuarios de un equipo a otro (sin carpeta de SharePoint, p. ej. con una USB) ----------
+// El archivo lleva a los usuarios con su PIN cifrado (nunca el PIN en claro): quien ya está dado de alta entra con el
+// mismo gafete y PIN en el otro equipo.
+function paqueteUsuarios() {
+  return { tipo: "surtido-linea-usuarios", version: 1, equipo: EQUIPO, fecha: new Date().toISOString(), usuarios: leerUsuarios() || {} };
+}
+// Junta los usuarios del archivo con los del equipo. No borra a nadie ni cambia a quien ya existe aquí (salvo darle
+// el PIN si aquí no tenía). Solo puede haber un máster: si este equipo ya tiene uno, el que llega entra como administrador.
+function juntarUsuarios(v) {
+  const lista = v && v.tipo === "surtido-linea-usuarios" ? v.usuarios : v;
+  if (!lista || typeof lista !== "object" || Array.isArray(lista)) throw new Error("El archivo no es una lista de usuarios de Surtido de Línea.");
+  const u = leerUsuarios() || {};
+  let hayMaster = Object.values(u).some((x) => x && x.master);
+  let nuevos = 0, conPin = 0, iguales = 0;
+  for (const [id, d] of Object.entries(lista)) {
+    if (!d || typeof d !== "object" || !d.gafete) continue;
+    const prev = u[id];
+    if (!prev) {
+      const n = Object.assign({}, d);
+      if (n.master && hayMaster) n.master = false; else if (n.master) hayMaster = true;
+      escribirUsuario(id, n); nuevos++;
+    } else if (!prev.pinHash && d.pinHash) {
+      escribirUsuario(id, Object.assign({}, prev, { pinHash: d.pinHash, pinSal: d.pinSal, user_id: prev.user_id || d.user_id || "local:" + prev.gafete })); conPin++;
+    } else iguales++;
+  }
+  return { nuevos, conPin, iguales, total: Object.keys(leerUsuarios() || {}).length };
+}
+
 function registrar(logger) {
   log = logger || log;
   const h = (canal, fn) => ipcMain.handle(canal, async (e, ...a) => { try { return { ok: true, v: await fn(...a) }; } catch (err) { log("LOCAL", canal, err.message); return { ok: false, error: err.message }; } });
@@ -336,8 +364,21 @@ function registrar(logger) {
   h("local:verificarPin", (id, pin) => verificarPin(id, pin));
   h("local:fijarPin", (id, pin) => fijarPin(id, pin));
   h("local:sincronizar", () => sincronizarPropios());
+  h("local:exportarUsuarios", async () => {
+    const r = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow(), { title: "Guardar usuarios", defaultPath: path.join(app.getPath("documents"), `usuarios-surtido-${EQUIPO}.json`), filters: [{ name: "Usuarios", extensions: ["json"] }] });
+    if (r.canceled || !r.filePath) return "";
+    const p = paqueteUsuarios(); fs.writeFileSync(r.filePath, JSON.stringify(p, null, 1));
+    return { archivo: r.filePath, total: Object.keys(p.usuarios).length };
+  });
+  h("local:importarUsuarios", async () => {
+    const r = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow(), { title: "Elegir archivo de usuarios", properties: ["openFile"], filters: [{ name: "Usuarios", extensions: ["json"] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    let v; try { v = JSON.parse(fs.readFileSync(r.filePaths[0], "utf8")); } catch { throw new Error("No se pudo leer el archivo de usuarios."); }
+    fs.mkdirSync(cfg().carpetaLocal, { recursive: true });
+    return juntarUsuarios(v);
+  });
   // Cada minuto, en modo local, se revisa que los registros propios estén copiados en la carpeta compartida.
   setInterval(() => { try { if (leerConfig().modo === "local") sincronizarPropios(); } catch {} }, 60000).unref();
 }
 
-module.exports = { registrar, _prueba: { sincronizarPropios, listar, rango, guardar, borrar, firma, estado, crearArchivos, verificarPin, fijarPin, guardarConfig, leerConfig } };
+module.exports = { registrar, _prueba: { paqueteUsuarios, juntarUsuarios, sincronizarPropios, listar, rango, guardar, borrar, firma, estado, crearArchivos, verificarPin, fijarPin, guardarConfig, leerConfig } };

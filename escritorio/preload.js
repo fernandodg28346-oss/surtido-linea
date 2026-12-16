@@ -28,5 +28,7 @@ contextBridge.exposeInMainWorld("slEscritorio", {
     verificarPin: (id, pin) => ipcRenderer.invoke("local:verificarPin", id, pin),
     fijarPin: (id, pin) => ipcRenderer.invoke("local:fijarPin", id, pin),
     sincronizar: () => ipcRenderer.invoke("local:sincronizar"),
+    exportarUsuarios: () => ipcRenderer.invoke("local:exportarUsuarios"),
+    importarUsuarios: () => ipcRenderer.invoke("local:importarUsuarios"),
   },
 });
