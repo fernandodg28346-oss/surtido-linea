@@ -26,6 +26,7 @@ async function probar(nombre, url, opciones) {
 
 async function diagnosticar(win, motivo) {
   log("DIAGNÓSTICO:", motivo);
+  mostrarPrincipal("diagnóstico");
   // En modo local no se consulta Supabase ni internet: solo se muestran los últimos eventos.
   let local = false; try { local = require("./local")._prueba.leerConfig().modo === "local"; } catch {}
   if (local) {
@@ -57,8 +58,50 @@ async function diagnosticar(win, motivo) {
 const ULTIMOS = [];
 function evento(...m) { const s = m.join(" "); ULTIMOS.push(s); if (ULTIMOS.length > 50) ULTIMOS.shift(); log(s); }
 
+// ---------- Pantalla de inicio (splash) ----------
+// Se ve mientras la ventana principal carga a escondidas; se cierra cuando la app avisa que ya dibujó su primera
+// pantalla (o si algo falla). Dura al menos 1.2 s para que no parpadee.
+const SPLASH_MIN_MS = 1200, SPLASH_MAX_MS = 15000;
+let splash = null, splashDesde = 0, splashEstado = "Abriendo…", ventana = null, mostrada = false;
+function crearSplash() {
+  splashDesde = Date.now();
+  splash = new BrowserWindow({
+    width: 520, height: 300, center: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false,
+    fullscreenable: false, alwaysOnTop: true, show: true, hasShadow: false, roundedCorners: false, backgroundColor: "#4A6475",
+    title: "Surtido de Línea", icon: path.join(RAIZ, "img", "icono-256.png"),
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, "splash-preload.js") },
+  });
+  splash.webContents.on("did-finish-load", () => estadoSplash(splashEstado));
+  splash.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  splash.webContents.on("will-navigate", (e) => e.preventDefault());
+  splash.on("closed", () => { splash = null; });
+  splash.loadFile(path.join(RAIZ, "splash.html"));
+}
+function estadoSplash(t) {
+  splashEstado = String(t || "").slice(0, 80);
+  if (splash && !splash.isDestroyed()) splash.webContents.send("splash:estado", splashEstado);
+}
+// Muestra la ventana principal y cierra el splash (respetando el mínimo de 1.2 s). Se llama una sola vez.
+function mostrarPrincipal(motivo) {
+  if (mostrada || !ventana || ventana.isDestroyed()) return;
+  mostrada = true;
+  log("Ventana principal:", motivo);
+  const espera = Math.max(0, SPLASH_MIN_MS - (Date.now() - splashDesde));
+  setTimeout(async () => {
+    if (ventana && !ventana.isDestroyed()) { ventana.show(); ventana.focus(); }
+    if (!splash || splash.isDestroyed()) return;
+    // Desvanecido de 150 ms al cerrar, solo si Windows no tiene activado «reducir movimiento».
+    const reducir = await splash.webContents.executeJavaScript(`matchMedia("(prefers-reduced-motion: reduce)").matches`).catch(() => true);
+    if (!reducir && splash && !splash.isDestroyed()) {
+      for (let i = 1; i <= 6 && splash && !splash.isDestroyed(); i++) { splash.setOpacity(1 - i / 6); await new Promise((r) => setTimeout(r, 25)); }
+    }
+    if (splash && !splash.isDestroyed()) splash.destroy();
+  }, espera);
+}
+
 function crearVentana() {
   const win = new BrowserWindow({
+    show: false,
     width: 1400, height: 900, minWidth: 360, minHeight: 500,
     title: `Surtido de Línea ${app.getVersion()}`, backgroundColor: "#eef1f4",
     icon: path.join(RAIZ, "img", "icono-256.png"),
@@ -77,8 +120,15 @@ function crearVentana() {
     if (i.key === "F5") win.reload();
   });
   win.webContents.on("console-message", (e, nivel, msg, linea, fuente) => { if (nivel >= 2) evento("CONSOLA", msg, fuente ? `(${fuente}:${linea})` : ""); });
-  win.webContents.on("did-fail-load", (e, codigo, desc, url) => evento("NO CARGÓ", url, codigo, desc));
-  win.webContents.on("render-process-gone", (e, d) => evento("VENTANA CERRADA", d.reason));
+  // Si la carga falla, se quita el splash y se muestra la ventana con el error normal de la app.
+  win.webContents.on("did-fail-load", (e, codigo, desc, url) => { evento("NO CARGÓ", url, codigo, desc); mostrarPrincipal("no cargó"); });
+  win.webContents.on("render-process-gone", (e, d) => { evento("VENTANA CERRADA", d.reason); mostrarPrincipal("ventana cerrada"); });
+  win.webContents.on("preload-error", (e, p, err) => { evento("ERROR EN PRELOAD", err.message); mostrarPrincipal("error en preload"); });
+  win.webContents.on("did-start-loading", () => estadoSplash("Cargando la aplicación…"));
+  // La ventana ya puede dibujarse: se muestra cuando la app avisa que terminó de cargar (app:lista) o, como respaldo,
+  // a los 15 s, para que el splash nunca se quede colgado.
+  win.once("ready-to-show", () => estadoSplash("Preparando la pantalla…"));
+  setTimeout(() => mostrarPrincipal("tiempo máximo del splash"), SPLASH_MAX_MS);
   // Si a los 20 s sigue en "Cargando…", muestra el diagnóstico.
   win.webContents.on("did-finish-load", () => {
     setTimeout(async () => {
@@ -88,6 +138,7 @@ function crearVentana() {
   });
   // Los archivos de la app se abren directo del disco (dentro del paquete).
   win.loadFile(path.join(RAIZ, "index.html"));
+  ventana = win;
   return win;
 }
 
@@ -98,7 +149,11 @@ app.userAgentFallback = app.userAgentFallback.replace(/[^\x20-\x7e]/g, "");
 app.whenReady().then(() => {
   log("Inicio", app.getVersion(), process.platform, process.arch, "Electron", process.versions.electron);
   Menu.setApplicationMenu(null);
+  crearSplash();
   ipcMain.handle("app:version", () => app.getVersion());
+  // La app (página) informa su avance al splash y avisa cuando ya dibujó su primera pantalla.
+  ipcMain.on("app:estado", (e, t) => { if (!mostrada) estadoSplash(t); });
+  ipcMain.on("app:lista", (e, motivo) => mostrarPrincipal("lista" + (motivo ? ` (${String(motivo).slice(0, 60)})` : "")));
   // Consultas de solo lectura al SQL Server de la empresa.
   require("./sql").registrar(log);
   // Modo local (sin servidor): datos en archivos del equipo y en una carpeta de SharePoint sincronizada.
@@ -109,6 +164,6 @@ app.whenReady().then(() => {
 });
 // Proxy de la empresa con usuario y contraseña: se registra para el diagnóstico.
 app.on("login", (e, wc, det) => { evento("PROXY PIDE CREDENCIALES", det.isProxy ? "proxy" : "servidor", det.host); });
-app.on("second-instance", () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+app.on("second-instance", () => { const w = ventana; if (w && !w.isDestroyed() && mostrada) { if (w.isMinimized()) w.restore(); w.focus(); } });
 app.on("window-all-closed", () => app.quit());
 process.on("uncaughtException", (e) => log("EXCEPCIÓN", e.stack || e.message));

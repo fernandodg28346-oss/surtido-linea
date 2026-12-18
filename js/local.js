@@ -45,6 +45,7 @@ function activarStoreLocal(){
 /* ---------- Arranque en modo local ---------- */
 async function bootLocal(app){
   activarStoreLocal();
+  avanceEscritorio("Revisando archivos…");
   let est;
   try{ est=await lc("estado"); }catch(e){ app.innerHTML=authCard(`<h2>No se pudieron revisar los archivos</h2><p class="err">${esc(e.message)}</p>${botonServidor()}`); return bindServidor(); }
   Store.equipo=est.equipo; Store.email="Equipo "+est.equipo; Store.compartida=!!est.carpetaCompartida;
@@ -54,6 +55,7 @@ async function bootLocal(app){
   lc("sincronizar").catch(()=>{}); // lo capturado antes de elegir la carpeta de SharePoint también se comparte
   if(!est.entregas.existe||!est.eventos.existe){ try{ est=await lc("crearArchivos"); toast("Se creó el registro de entregas de este mes."); }catch(e){ toast("No se pudo crear el registro de entregas ("+e.message+")."); } }
   LOCAL_EST=est;
+  avanceEscritorio("Leyendo usuarios…");
   const us=await lc("listar","gafetes",{});
   let uid=null; try{ uid=localStorage.getItem("sl_local_uid"); }catch(e){}
   const me=uid&&Object.values(us).find(u=>u.user_id===uid);

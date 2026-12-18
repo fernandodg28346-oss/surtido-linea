@@ -22,6 +22,8 @@ const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
   // 2. Librerías y fuentes dentro del paquete: no depende de CDN ni de Google Fonts.
   copiar(path.join(AQUI, "vendor"), path.join(BUILD, "app", "vendor"));
   copiar(path.join(AQUI, "icono-256.png"), path.join(BUILD, "app", "img", "icono-256.png"));
+  // Pantalla de inicio (splash): usa las fuentes de vendor/ y el logotipo de img/.
+  for (const x of ["splash.html", "splash.js"]) copiar(path.join(AQUI, x), path.join(BUILD, "app", x));
   const idx = path.join(BUILD, "app", "index.html");
   let html = fs.readFileSync(idx, "utf8");
   const cambios = [
@@ -37,7 +39,7 @@ const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
   if (/(src|href)="https?:/.test(html)) throw new Error("index.html aún carga algo de internet: " + html.match(/(src|href)="https?:[^"]+"/)[0]);
   fs.writeFileSync(idx, html);
   // 3. Proceso principal de Electron.
-  for (const x of ["main.js", "preload.js", "sql.js", "local.js"]) copiar(path.join(AQUI, x), path.join(BUILD, x));
+  for (const x of ["main.js", "preload.js", "splash-preload.js", "sql.js", "local.js"]) copiar(path.join(AQUI, x), path.join(BUILD, x));
   // Servidor y tablas predeterminados de la empresa: archivo local, no se sube al repositorio (es público).
   if (fs.existsSync(path.join(AQUI, "sql-predeterminado.json"))) copiar(path.join(AQUI, "sql-predeterminado.json"), path.join(BUILD, "sql-predeterminado.json"));
   fs.writeFileSync(path.join(BUILD, "package.json"), JSON.stringify({ name: "surtido-de-linea", productName: NOMBRE, version, main: "main.js", private: true }, null, 2));

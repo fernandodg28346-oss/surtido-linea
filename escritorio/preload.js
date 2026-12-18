@@ -2,6 +2,9 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("slEscritorio", {
   version: () => ipcRenderer.invoke("app:version"),
+  // Pantalla de inicio: texto de avance y aviso de «ya está lista la primera pantalla».
+  estado: (t) => ipcRenderer.send("app:estado", String(t)),
+  lista: (motivo) => ipcRenderer.send("app:lista", motivo ? String(motivo) : ""),
   sql: {
     config: () => ipcRenderer.invoke("sql:config"),
     guardar: (c) => ipcRenderer.invoke("sql:guardar", c),
