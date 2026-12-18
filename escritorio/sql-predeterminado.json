@@ -1,9 +1,0 @@
-{
-  "servidor": "memnt803",
-  "base": "MECH_GPSC",
-  "auth": "windows",
-  "bom": "[MECH_GPSC].[AMERICAS\\gdjpenar].[388_MECH_WO_BOM]",
-  "inventario": "[AMERICAS\\gdlfhida].[sp_388_Inventory]",
-  "linked": "am3p3",
-  "tablaWo": "BAAN.TTISFC001977"
-}

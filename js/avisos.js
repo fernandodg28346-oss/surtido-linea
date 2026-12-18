@@ -7,6 +7,7 @@ async function loadAvisos(){
   if(error) return; S.avisos=data||[]; if(S.ready) render(true);
 }
 function watchAvisos(){
+  if(Store.local){ S.avisos=[]; return; } // en modo local no hay avisos del servidor
   loadAvisos();
   Store.sb.channel("sl_avisos_"+newId())
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"sl_avisos",filter:"para=eq."+S.uid},p=>{ loadAvisos(); if(p.new?.titulo) toast("Aviso: "+p.new.titulo); })

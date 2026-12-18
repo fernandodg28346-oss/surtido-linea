@@ -73,7 +73,7 @@ function viewMetricas(app){
   Object.values(src.eventos).forEach(e=>{(evDia[e.fecha]=evDia[e.fecha]||{})[e._id]=e;});
   const trips=dias.flatMap(f=>dayTrips(f,porDia[f]||{},evDia[f]||{},now)).filter(okF);
   const recs=Object.values(src.surtidos).filter(r=>dias.includes(r.fecha)&&okF(r)).sort((a,b)=>b.ts-a.ts);
-  const evs=Object.values(src.eventos).filter(e=>dias.includes(e.fecha)&&(!M.linea||e.linea===M.linea)&&(!S.sel.turno||e.tipo==="paro"||planPorId(e.planId)?.turno===S.sel.turno)).sort((a,b)=>(b.ts||b.inicio)-(a.ts||a.inicio));
+  const evs=Object.values(src.eventos).filter(e=>(e.tipo==="paro"||e.tipo==="reconteo")&&dias.includes(e.fecha)&&(!M.linea||e.linea===M.linea)&&(!S.sel.turno||e.tipo==="paro"||planPorId(e.planId)?.turno===S.sel.turno)).sort((a,b)=>(b.ts||b.inicio)-(a.ts||a.inicio));
   const n={ok:0,late:0,miss:0,sched:0}; trips.forEach(t=>{ if(t.estado in n) n[t.estado]++; else if(t.estado==="stop") n.sched++; });
   const tocaban=n.ok+n.late+n.miss, pct=(a,b)=>b?Math.round(a/b*100):0;
   const delays=trips.filter(t=>t.retraso!=null).map(t=>t.retraso), avgDelay=delays.length?delays.reduce((a,b)=>a+b,0)/delays.length:0;
@@ -118,7 +118,7 @@ function viewMetricas(app){
       <td>${e.fin?`Hasta ${fmtT(new Date(e.fin))} · ${ago((e.fin-e.inicio)/60000)}`:`<b style="color:var(--warn)">En curso</b> · ${ago((now-e.inicio)/60000)}`}</td><td>${esc(e.motivo||"")}</td><td>${esc(e.porNombre||"")}</td></tr>`
       :`<tr><td class="mono">${(varios?fmtDia(e.fecha)+" ":"")+fmtT(new Date(e.ts))}</td><td><span class="pill p-acc">Reconteo</span></td><td>${esc(e.linea)}</td>
       <td><span class="mono">${esc(e.estacion)} · ${esc(e.np)}</span> · ${fmtN(e.cantidad)} pzs (esperado ≈ ${fmtN(e.esperado)})</td><td>${esc(e.motivo||"")}</td><td>${esc(e.porNombre||"")}</td></tr>`).join("")
-      :`<tr><td colspan="6" class="empty">Sin paros ni reconteos en el periodo.</td></tr>`}</tbody></table></div></div>`;
+      :`<tr><td colspan="6" class="empty">Sin paros ni reconteos en el periodo.</td></tr>`}</tbody></table></div></div>`+panelValidaciones(src,dias,M,varios)+panelWip(src,dias,M,varios);
   bindMetricas(M);
 }
 function bindMetricas(M){
@@ -132,4 +132,29 @@ function bindMetricas(M){
   on("m-linea",v=>M.linea=v);
   on("rp-tipo",v=>M.rep=v);
   document.querySelectorAll("[data-sub]").forEach(b=>b.onclick=()=>{ M.sub=b.dataset.sub; render(); });
+}
+
+// Validaciones de estación (modelo de cobertura por validación): por línea y la bitácora de faltantes.
+function panelValidaciones(src,dias,M,varios){
+  const vs=Object.values(src.eventos).filter(e=>e.tipo==="validacion"&&dias.includes(e.fecha)&&(!S.sel.turno||e.turno===S.sel.turno)&&(!M.linea||e.linea===M.linea)).sort((a,b)=>b.ts-a.ts);
+  if(!vs.length&&!modoValidacion()) return "";
+  const g={}; vs.forEach(v=>{ const x=g[v.linea]=g[v.linea]||{n:0,ok:0,falta:0}; x.n++; v.ok?x.ok++:x.falta++; });
+  const faltas=vs.filter(v=>!v.ok);
+  return `<div class="panel" style="margin-top:16px"><div class="ph"><h3>Validaciones de estación</h3><span class="muted small">${vs.length} ${vs.length===1?"validación":"validaciones"} · ${faltas.length} con falta de material</span></div><div class="tbl-wrap"><table>
+    <thead><tr><th>Línea</th><th class="num">Validaciones</th><th class="num">Todo bien</th><th class="num">Falta material</th></tr></thead>
+    <tbody>${Object.keys(g).length?Object.entries(g).sort((a,b)=>ordenNum(a[0],b[0])).map(([l,x])=>`<tr><td><b>${esc(l)}</b></td><td class="num">${x.n}</td><td class="num">${x.ok}</td><td class="num">${x.falta}</td></tr>`).join(""):'<tr><td colspan="4" class="empty">Sin validaciones en el periodo.</td></tr>'}</tbody></table></div>
+    ${faltas.length?`<div class="tbl-wrap"><table><thead><tr><th>Hora</th><th>Línea</th><th>Estación</th><th>Faltaba</th><th>Registró</th></tr></thead>
+    <tbody>${faltas.slice(0,100).map(v=>`<tr><td class="mono">${(varios?fmtDia(v.fecha)+" ":"")+fmtT(new Date(v.ts))}</td><td>${esc(v.linea)}</td><td>${esc(v.estacion)}</td><td class="mono small">${(v.faltan||[]).map(esc).join(", ")}</td><td>${esc(v.porNombre||"")}</td></tr>`).join("")}</tbody></table></div>`:""}</div>`;
+}
+
+// Producto terminado movido (WIP): por línea y ensamble, y la bitácora.
+function panelWip(src,dias,M,varios){
+  const ws=Object.values(src.eventos).filter(e=>e.tipo==="wip"&&dias.includes(e.fecha)&&(!S.sel.turno||e.turno===S.sel.turno)&&(!M.linea||e.linea===M.linea)).sort((a,b)=>b.ts-a.ts);
+  if(!ws.length&&!wipActivo()) return "";
+  const g={}; ws.forEach(w=>{ const k=w.linea+"|"+w.ensamble, x=g[k]=g[k]||{linea:w.linea,ensamble:w.ensamble,n:0,pzs:0}; x.n++; x.pzs+=Number(w.cantidad)||0; });
+  return `<div class="panel" style="margin-top:16px"><div class="ph"><h3>Producto terminado movido</h3><span class="muted small">${ws.length} movimiento${ws.length===1?"":"s"} · ${fmtN(ws.reduce((n,w)=>n+(Number(w.cantidad)||0),0))} pzs</span></div><div class="tbl-wrap"><table>
+    <thead><tr><th>Línea</th><th>Ensamble</th><th class="num">Movimientos</th><th class="num">Piezas</th></tr></thead>
+    <tbody>${Object.keys(g).length?Object.values(g).sort((a,b)=>ordenNum(a.linea,b.linea)).map(x=>`<tr><td><b>${esc(x.linea)}</b></td><td class="mono">${esc(x.ensamble)}</td><td class="num">${x.n}</td><td class="num">${fmtN(x.pzs)}</td></tr>`).join(""):'<tr><td colspan="4" class="empty">Sin producto terminado movido en el periodo.</td></tr>'}</tbody></table></div>
+    ${ws.length?`<div class="tbl-wrap"><table><thead><tr><th>Hora</th><th>Línea</th><th>Ensamble</th><th>WO</th><th class="num">Piezas</th><th>Destino</th><th>Movió</th></tr></thead>
+    <tbody>${ws.slice(0,100).map(w=>`<tr><td class="mono">${(varios?fmtDia(w.fecha)+" ":"")+fmtT(new Date(w.ts))}</td><td>${esc(w.linea)}</td><td class="mono">${esc(w.ensamble)}</td><td class="mono">${esc(w.wo||"")}</td><td class="num">${fmtN(w.cantidad)}</td><td>${esc(w.destino)}</td><td>${esc(w.porNombre||"")}</td></tr>`).join("")}</tbody></table></div>`:""}</div>`;
 }

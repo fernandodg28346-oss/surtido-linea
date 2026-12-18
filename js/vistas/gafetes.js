@@ -14,6 +14,7 @@ function watchSolicitudes(){
   setInterval(()=>{ if(S.view==="gafetes") loadSolicitudes(); },20000);
 }
 function viewGafetes(app){
+  if(Store.local) return viewUsuariosLocal(app); // modo local: UserMaster de este equipo
   watchSolicitudes();
   const q=(S.sel.qGaf||"").toLowerCase(), sols=S.solicitudes||[];
   const all=Object.values(S.gafetes).sort((a,b)=>a.nombre.localeCompare(b.nombre));
@@ -23,7 +24,7 @@ function viewGafetes(app){
   <div class="view-head"><div><h2>Usuarios</h2><p>Cada persona pide acceso desde la pantalla de inicio con "Solicitar acceso". Al aprobar aquí se crea su cuenta con una contraseña inicial que le entregas, ligada a su gafete y con un rol; en su primer ingreso la app le pide crear una propia. Quien solo recibe material no necesita cuenta; basta con registrar su gafete.</p></div>
   <div class="row"><button class="btn" id="tpl-gaf">Plantilla Excel</button><label class="btn file-btn">Cargar Excel<input type="file" id="xl-gaf" accept=".xlsx,.xls,.csv"></label></div></div>
   ${sols.length?`<div class="panel" style="margin-bottom:16px;border-color:var(--warn)"><div class="ph"><h3>Solicitudes de acceso</h3><span class="pill p-warn">${sols.length}</span></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Gafete</th><th>Área</th><th>Enviada</th><th></th></tr></thead>
+    <div class="tbl-wrap"><table><thead><tr><th>Nombre</th><th>Correo</th><th>Gafete</th><th>Línea</th><th>Enviada</th><th></th></tr></thead>
     <tbody>${sols.map(s=>{ const g=userByBadge(s.gafete); return `<tr><td><b>${esc(s.nombre)}</b></td><td>${esc(s.email)}</td>
       <td class="mono">${esc(s.gafete)}${g?`<div class="small muted" style="font-family:var(--f-body)">Registrado: ${esc(g.nombre)}${g.user_id?" (ya tiene cuenta)":""}</div>`:""}</td><td>${esc(s.area||"")}</td>
       <td class="small">${new Date(s.creado).toLocaleString("es-MX",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</td>
@@ -33,15 +34,15 @@ function viewGafetes(app){
       <div class="panel"><div class="ph"><h3>Registrar gafete</h3></div><div class="pb"><form id="f-user" class="stack">
         <div class="fld"><label for="u-g">Gafete</label><input id="u-g" required autocomplete="off" placeholder="Escanea o teclea"></div>
         <div class="fld"><label for="u-n">Nombre</label><input id="u-n" required></div>
-        <div class="fld"><label for="u-a">Área o línea</label><input id="u-a" list="dl-areas" placeholder="Ej. L1, Almacén"><datalist id="dl-areas">${lineasCat().map(l=>`<option value="${esc(l)}">`).join("")}</datalist></div>
+        <div class="fld"><label for="u-a">Línea</label><input id="u-a" list="dl-areas" placeholder="Ej. L1, Almacén"><datalist id="dl-areas">${lineasCat().map(l=>`<option value="${esc(l)}">`).join("")}</datalist></div>
         <div class="fld"><label for="u-r">Rol</label><select id="u-r">${roleOpts("receptor")}</select></div>
         <button class="btn pri">Registrar gafete</button>
         <p class="small muted" style="margin:0">Para personas sin cuenta, como quien recibe material. Quien usa la app pide acceso desde la pantalla de inicio y apruebas su solicitud arriba.</p></form></div></div>
     </div>
     <div class="panel"><div class="ph"><h3>Gafetes registrados</h3>
-      <div class="row"><input id="g-q" placeholder="Buscar gafete, nombre o área" value="${esc(S.sel.qGaf||"")}" aria-label="Buscar gafete"><span class="muted small">${us.length} de ${all.length}</span></div></div>
+      <div class="row"><input id="g-q" placeholder="Buscar gafete, nombre o línea" value="${esc(S.sel.qGaf||"")}" aria-label="Buscar gafete"><span class="muted small">${us.length} de ${all.length}</span></div></div>
       <div class="tbl-wrap"><table>
-      <thead><tr><th>Gafete</th><th>Nombre</th><th>Cuenta</th><th>Área</th><th>Rol</th><th></th></tr></thead>
+      <thead><tr><th>Gafete</th><th>Nombre</th><th>Cuenta</th><th>Línea</th><th>Rol</th><th></th></tr></thead>
       <tbody>${us.length?us.map(u=>`<tr><td class="mono">${esc(u.gafete)}</td><td>${esc(u.nombre)}</td><td class="small">${u.user_id?esc(u.email||"Con cuenta"):'<span class="muted">Sin cuenta</span>'}</td><td>${esc(u.area||"")}</td>
         <td><select data-rol="${u._id}" aria-label="Rol de ${esc(u.nombre)}" ${u.gafete===S.me.gafete?"disabled":""}>${roleOpts(u.rol)}</select></td>
         <td>${u.gafete===S.me.gafete?'<span class="muted small">Tú</span>':`<div class="row" style="flex-wrap:nowrap">${u.user_id?`<button class="btn ghost" data-reset="${u._id}" title="Le pone una contraseña temporal; al entrar debe crear la suya">Restablecer contraseña</button><button class="btn ghost" data-unlink="${u._id}" title="La cuenta deja de entrar; el gafete se conserva para recibir material">Quitar acceso</button>`:""}<button class="btn danger" data-del-user="${u._id}">Dar de baja</button></div>`}</td></tr>`).join(""):`<tr><td colspan="6" class="empty">Ningún gafete coincide con la búsqueda.</td></tr>`}</tbody></table></div></div>
@@ -92,7 +93,7 @@ function openApprove(sol){
         <div class="fld" style="flex:1"><label for="ap-n">Nombre</label><input id="ap-n" value="${esc(prev?.nombre||sol.nombre)}" required></div>
       </div>
       <div class="row">
-        <div class="fld" style="flex:1"><label for="ap-a">Área o línea</label><input id="ap-a" value="${esc(prev?.area||sol.area||"")}" list="dl-ap"><datalist id="dl-ap">${lineasCat().map(l=>`<option value="${esc(l)}">`).join("")}</datalist></div>
+        <div class="fld" style="flex:1"><label for="ap-a">Línea</label><input id="ap-a" value="${esc(prev?.area||sol.area||"")}" list="dl-ap"><datalist id="dl-ap">${lineasCat().map(l=>`<option value="${esc(l)}">`).join("")}</datalist></div>
         <div class="fld"><label for="ap-r">Rol</label><select id="ap-r">${roles.map(([k,v])=>`<option value="${k}" ${k===def?"selected":""}>${v.label}</option>`).join("")}</select></div>
       </div>
       <div class="fld"><label for="ap-p">Contraseña inicial</label>

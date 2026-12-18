@@ -9,7 +9,8 @@ const { packager } = require("@electron/packager");
 const AQUI = __dirname, RAIZ = path.join(AQUI, ".."), BUILD = path.join(AQUI, "build"), DIST = path.join(AQUI, "dist");
 const { version } = require("./package.json");
 const ELECTRON = "33.4.11";
-const NOMBRE = "Surtido de Linea"; // sin acento: el nombre va en el User-Agent y Supabase rechaza caracteres fuera de ASCII
+const NOMBRE = "Surtido de Linea";
+const EDITOR = "controldeproduccion-devteam"; // aparece como editor en las propiedades del .exe y en «Agregar o quitar programas» // sin acento: el nombre va en el User-Agent y Supabase rechaza caracteres fuera de ASCII
 
 const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
 
@@ -21,6 +22,8 @@ const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
   // 2. Librerías y fuentes dentro del paquete: no depende de CDN ni de Google Fonts.
   copiar(path.join(AQUI, "vendor"), path.join(BUILD, "app", "vendor"));
   copiar(path.join(AQUI, "icono-256.png"), path.join(BUILD, "app", "img", "icono-256.png"));
+  // Pantalla de inicio (splash): usa las fuentes de vendor/ y el logotipo de img/.
+  for (const x of ["splash.html", "splash.js"]) copiar(path.join(AQUI, x), path.join(BUILD, "app", x));
   const idx = path.join(BUILD, "app", "index.html");
   let html = fs.readFileSync(idx, "utf8");
   const cambios = [
@@ -36,15 +39,17 @@ const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
   if (/(src|href)="https?:/.test(html)) throw new Error("index.html aún carga algo de internet: " + html.match(/(src|href)="https?:[^"]+"/)[0]);
   fs.writeFileSync(idx, html);
   // 3. Proceso principal de Electron.
-  copiar(path.join(AQUI, "main.js"), path.join(BUILD, "main.js"));
+  for (const x of ["main.js", "preload.js", "splash-preload.js", "sql.js", "local.js"]) copiar(path.join(AQUI, x), path.join(BUILD, x));
+  // Servidor y tablas predeterminados de la empresa: archivo local, no se sube al repositorio (es público).
+  if (fs.existsSync(path.join(AQUI, "sql-predeterminado.json"))) copiar(path.join(AQUI, "sql-predeterminado.json"), path.join(BUILD, "sql-predeterminado.json"));
   fs.writeFileSync(path.join(BUILD, "package.json"), JSON.stringify({ name: "surtido-de-linea", productName: NOMBRE, version, main: "main.js", private: true }, null, 2));
 
   // 4. Empaquetar para Windows de 64 bits.
   fs.rmSync(DIST, { recursive: true, force: true });
   const [salida] = await packager({
     dir: BUILD, out: DIST, name: NOMBRE, platform: "win32", arch: "x64", electronVersion: ELECTRON, asar: true, overwrite: true,
-    icon: path.join(AQUI, "icono.ico"), appVersion: version, appCopyright: NOMBRE,
-    win32metadata: { CompanyName: NOMBRE, FileDescription: NOMBRE, ProductName: NOMBRE, OriginalFilename: NOMBRE + ".exe" },
+    icon: path.join(AQUI, "icono.ico"), appVersion: version, appCopyright: EDITOR,
+    win32metadata: { CompanyName: EDITOR, FileDescription: NOMBRE, ProductName: NOMBRE, OriginalFilename: NOMBRE + ".exe" },
   });
   const carpeta = path.join(DIST, NOMBRE);
   fs.renameSync(salida, carpeta);
@@ -56,4 +61,11 @@ const copiar = (de, a) => fs.cpSync(de, a, { recursive: true });
     else execFileSync("zip", ["-qry9", zip, NOMBRE], { cwd: DIST });
     console.log("Listo:", zip);
   } catch (e) { console.log("Listo:", carpeta, "(no se pudo crear el .zip: " + e.message + ")"); }
+  // 6. Instalador (si el equipo tiene NSIS: en Windows https://nsis.sourceforge.io, en Linux «apt install nsis»).
+  const makensis = [process.env.MAKENSIS, "C:\\Program Files (x86)\\NSIS\\makensis.exe", "C:\\Program Files\\NSIS\\makensis.exe"].find((p) => p && fs.existsSync(p)) || "makensis";
+  const instalador = path.join(DIST, `Instalar-SurtidoDeLinea-${version}.exe`);
+  try {
+    execFileSync(makensis, ["-V2", `-DVERSION=${version}`, `-DCARPETA=${carpeta}`, `-DSALIDA=${instalador}`, `-DICONO=${path.join(AQUI, "icono.ico")}`, path.join(AQUI, "instalador.nsi")], { stdio: "inherit" });
+    console.log("Instalador:", instalador);
+  } catch (e) { console.log("No se creó el instalador (¿falta NSIS?):", e.message); }
 })().catch((e) => { console.error(e.message || e); process.exit(1); });

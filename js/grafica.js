@@ -8,17 +8,19 @@ function niceMax(m){
   return Math.ceil(m/step)*step;
 }
 // cats: [{label, ok, late, miss}] en el orden a mostrar.
-function barChart(cats,{titulo="",alto=220}={}){
-  if(!cats.length) return `<div class="empty">Sin surtidos que ya tocaran en este periodo.</div>`;
-  const max=niceMax(Math.max(...cats.map(c=>c.ok+c.late+c.miss))), ticks=[0,1,2,3,4].map(i=>max*i/4).filter((v,i,a)=>Number.isInteger(v)&&a.indexOf(v)===i);
+// series: [{key,label,color}] (por defecto a tiempo / tarde / no surtido); vacio: texto sin datos.
+function barChart(cats,{titulo="",alto=220,series=SERIES,vacio="Sin surtidos que ya tocaran en este periodo."}={}){
+  if(!cats.length) return `<div class="empty">${esc(vacio)}</div>`;
+  const SERIES_=series, suma=c=>SERIES_.reduce((n,s)=>n+(c[s.key]||0),0);
+  const max=niceMax(Math.max(...cats.map(suma))), ticks=[0,1,2,3,4].map(i=>max*i/4).filter((v,i,a)=>Number.isInteger(v)&&a.indexOf(v)===i);
   const pocos=cats.length<=14;
-  return `<div class="chart" role="img" aria-label="${esc(titulo)}: ${cats.map(c=>`${c.label} ${c.ok} a tiempo, ${c.late} tarde, ${c.miss} no surtidos`).join("; ")}">
-    <div class="ch-legend">${SERIES.map(s=>`<span><i style="background:${s.color}"></i>${s.label}</span>`).join("")}</div>
+  return `<div class="chart" role="img" aria-label="${esc(titulo)}: ${cats.map(c=>`${c.label} ${SERIES_.map(s=>`${c[s.key]||0} ${s.label}`).join(", ")}`).join("; ")}">
+    <div class="ch-legend">${SERIES_.map(s=>`<span><i style="background:${s.color}"></i>${s.label}</span>`).join("")}</div>
     <div class="ch-plot" style="height:${alto}px">
       ${ticks.map(v=>`<div class="ch-grid" style="bottom:${v/max*100}%"><span class="ch-y">${fmtN(v)}</span></div>`).join("")}
       <div class="ch-cols">${cats.map(c=>{
-        const tot=c.ok+c.late+c.miss, segs=SERIES.filter(s=>c[s.key]>0);
-        const tip=`<b>${esc(c.label)}</b>${SERIES.map(s=>`<div><i style="background:${s.color}"></i>${s.label}: <b>${fmtN(c[s.key])}</b></div>`).join("")}<div class="ch-tip-f">${tot?Math.round(c.ok/tot*100):0}% a tiempo · ${fmtN(tot)} surtidos</div>`;
+        const tot=suma(c), segs=SERIES_.filter(s=>c[s.key]>0);
+        const tip=`<b>${esc(c.label)}</b>${SERIES_.map(s=>`<div><i style="background:${s.color}"></i>${s.label}: <b>${fmtN(c[s.key]||0)}</b></div>`).join("")}<div class="ch-tip-f">${SERIES_===SERIES?`${tot?Math.round(c.ok/tot*100):0}% a tiempo · ${fmtN(tot)} surtidos`:`Total: ${fmtN(tot)}`}</div>`;
         return `<div class="ch-col" tabindex="0" data-tip="${esc(tip)}">
           ${pocos&&tot?`<span class="ch-tot">${fmtN(tot)}</span>`:""}
           <div class="ch-stack">${segs.map((s,i)=>`<i class="${i===segs.length-1?"top":""}" style="height:${c[s.key]/max*alto}px;background:${s.color}"></i>`).join("")}</div></div>`;

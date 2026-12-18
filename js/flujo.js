@@ -22,10 +22,13 @@ function conexionesDe(final){
   const ir=ens=>{ if(vistos.has(ens)) return; vistos.add(ens); hijosDe(ens).forEach(it=>{ out.push({hijo:it.np,padre:ens,item:it}); ir(it.np); }); };
   ir(final); return out;
 }
-// Dónde se produce un ensamble: lo capturado en su BOM o, si no, la línea donde está planeado.
+// Dónde se produce un ensamble: manda el plan (la línea donde corre ahora o está planeado; luego un ensamble fijo).
+// La línea del BOM solo se usa si el ensamble no está en el plan (y se propone al capturar el plan).
 function produceDe(ens){
-  const b=bomDe(ens); if(b?.produce?.linea) return b.produce;
-  const p=Object.values(S.plan).find(x=>x.ensamble===ens)||Object.values(S.fijos||{}).find(x=>x.ensamble===ens); return p?{linea:p.linea,estacion:""}:null;
+  const b=bomDe(ens), conEst=l=>({linea:l,estacion:b?.produce?.linea===l?b.produce.estacion||"":""});
+  const p=activePlans().find(x=>x.ensamble===ens)||Object.values(S.plan).find(x=>x.ensamble===ens)||Object.values(S.fijos||{}).find(x=>x.ensamble===ens);
+  if(p) return conEst(p.linea);
+  return b?.produce?.linea?b.produce:null;
 }
 // Zona del mapa para una línea y estación (sin distinguir mayúsculas), de la más precisa a la más general: la estación
 // exacta de la línea; una línea que se llama como la estación (BOM con estaciones nombradas como la línea, p. ej.
@@ -82,7 +85,7 @@ function calcFlujo(){
     // Demanda: cada surtido del subensamble en cada estación de los planes que lo consumen, en orden de hora.
     const pend=[];
     planes.filter(c=>c.ensamble!==sub).forEach(c=>{
-      if(!(bomDe(c.ensamble)?.items||[]).some(it=>it.np===sub)) return;
+      if(!(itemsDePlan(c)||[]).some(it=>it.np===sub)) return;
       computeItems(c).items.filter(it=>it.np===sub).forEach(it=>{
         const k=c._id+"|"+it.estacion+"|"+sub; if(porConsumo[k]) return;
         const d=porConsumo[k]={c,estacion:it.estacion,np:sub,inicio:ini(c),demanda:it.total,resta:it.total,de:[],movs:[]};

@@ -11,7 +11,16 @@ function shiftStart(fecha,turno){
   const d=new Date(fecha+"T00:00:00"); d.setHours(h,m||0,0,0); return d;
 }
 // Arranque del ensamble: al inicio del turno, o cuando alguien presiona "Iniciar ensamble" (arranque manual).
-function planStart(p){ if(p.inicioReal) return new Date(p.inicioReal); return p.arranque==="manual"?null:shiftStart(p.fecha,p.turno); }
+// WO en fila (despuesDe): arranca sola cuando termina la anterior (su arranque + cantidad ÷ UPH, sin contar paros).
+function planStart(p,prof=0){
+  if(p.inicioReal) return new Date(p.inicioReal);
+  if(p.despuesDe){ const a=prof<30?planPorId(p.despuesDe):null; return a&&!a.omitido?finPlan(a,prof+1):null; }
+  return p.arranque==="manual"?null:shiftStart(p.fecha,p.turno);
+}
+function finPlan(p,prof=0){
+  const s=planStart(p,prof), u=planUph(p); if(!s||!u) return null;
+  const w=timeline(p,s.getTime()).wall((Number(p.cantidad)||0)/u*60); return w===Infinity?null:new Date(w);
+}
 function planUph(p){ return Number(p.uph)||Number(S.bom[safeId(p.ensamble)]?.uph)||0; }
 function lineStops(fecha,linea){ return Object.values(S.eventos).filter(e=>e.tipo==="paro"&&e.fecha===fecha&&e.linea===linea); }
 function activeStop(fecha,linea){ return lineStops(fecha,linea).find(e=>!e.fin)||null; }
@@ -28,12 +37,14 @@ function timeline(p,start){
       if(T>t) m+=T-t; return m/60000; }
   };
 }
+// Materiales de un plan: los componentes de su WO (plan cargado desde BAAN) o, si no, el BOM del ensamble.
+function itemsDePlan(p){ return Array.isArray(p.items)?p.items:(S.bom[safeId(p.ensamble)]?.items||null); }
 function computeItems(p){
-  const b=S.bom[safeId(p.ensamble)]; if(!b) return {error:"Sin BOM para el ensamble "+p.ensamble, items:[]};
+  const lista=itemsDePlan(p); if(!lista) return {error:"Sin BOM para el ensamble "+p.ensamble, items:[]};
   const uph=planUph(p); if(!uph) return {error:"Falta UPH en el plan para "+p.ensamble, items:[]};
   const start=planStart(p); if(!start) return {waiting:true, items:[]};
   const pct=cfg().pct/100, tl=timeline(p,start.getTime());
-  const items=(b.items||[]).map(it=>{
+  const items=lista.map(it=>{
     const est=String(it.estacion||"—"), qpu=Number(it.qtyPer)||1, rate=uph*qpu;
     const cap=Number(it.empaque)>0?Number(it.empaque):Math.ceil(rate);
     const rop=Math.ceil(cap*pct), repl=Math.max(1,cap-rop);
@@ -61,7 +72,9 @@ function computeItems(p){
 // Piezas que deberían estar en la estación ahora: último reconteo (o cero) + surtidos confirmados después − consumo.
 function estimateOnHand(it,now){
   const r=it.recs[it.recs.length-1], fromK=r?r.kDesde:0;
-  const delivered=it.trips.filter(t=>t.k>=fromK&&S.surtidos[t.id]).reduce((n,t)=>n+(Number(S.surtidos[t.id].cantidad)||0),0);
+  // En el modelo de cobertura por validación no se confirma cada surtido: los que ya tocaban se cuentan como entregados.
+  const val=typeof modoValidacion==="function"&&modoValidacion();
+  const delivered=it.trips.filter(t=>t.k>=fromK&&(S.surtidos[t.id]||val&&t.at&&t.at.getTime()<=now)).reduce((n,t)=>n+(Number(S.surtidos[t.id]?.cantidad??t.qty)||0),0);
   const used=it.rate*(it.tl.eff(now)-(r?it.tl.eff(r.ts):0))/60;
   return Math.max(0,Math.round((r?Number(r.cantidad):0)+delivered-used));
 }
